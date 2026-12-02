@@ -1,9 +1,9 @@
 import { getOffsetDate } from './subscriptions';
 
 /**
- * Gera 5 assinaturas realistas com datas dinâmicas próximas para primeira carga e reset demo.
+ * Generates realistic seed subscriptions with dynamic upcoming dates.
  */
-export function getDefaultSubscriptions() {
+export function getDefaultSubscriptions(referenceDate = new Date()) {
   return [
     {
       id: 'sub_1',
@@ -14,7 +14,7 @@ export function getDefaultSubscriptions() {
       category: 'Streaming',
       workspace: 'Pessoal',
       cardMeta: 'Mastercard •• 4242',
-      dueDate: getOffsetDate(2),
+      dueDate: getOffsetDate(2, referenceDate),
     },
     {
       id: 'sub_2',
@@ -25,7 +25,7 @@ export function getDefaultSubscriptions() {
       category: 'Software & Nuvem',
       workspace: 'Trabalho',
       cardMeta: 'Visa •• 8819',
-      dueDate: getOffsetDate(5),
+      dueDate: getOffsetDate(5, referenceDate),
     },
     {
       id: 'sub_3',
@@ -36,7 +36,7 @@ export function getDefaultSubscriptions() {
       category: 'Saúde & Fitness',
       workspace: 'Pessoal',
       cardMeta: 'Débito automático',
-      dueDate: getOffsetDate(12),
+      dueDate: getOffsetDate(12, referenceDate),
     },
     {
       id: 'sub_4',
@@ -47,7 +47,7 @@ export function getDefaultSubscriptions() {
       category: 'Streaming',
       workspace: 'Pessoal',
       cardMeta: 'Mastercard •• 4242',
-      dueDate: getOffsetDate(21),
+      dueDate: getOffsetDate(21, referenceDate),
     },
     {
       id: 'sub_5',
@@ -58,7 +58,7 @@ export function getDefaultSubscriptions() {
       category: 'Educação',
       workspace: 'Trabalho',
       cardMeta: 'Visa •• 1042',
-      dueDate: getOffsetDate(4),
+      dueDate: getOffsetDate(4, referenceDate),
     },
   ];
 }

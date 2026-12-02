@@ -14,8 +14,7 @@ import {
 import { readStorageJSON, writeStorageJSON } from '../services/storageService';
 
 /**
- * Hook para notificações locais no navegador (Web Notifications API)
- * e disparo plugável de resumo por e-mail.
+ * Manages daily browser due-bill notifications and email digest triggers.
  */
 export function useAlerts(subscriptions, usdRate) {
   const [alertPrefs, setAlertPrefs] = useState(() => ({
@@ -34,25 +33,27 @@ export function useAlerts(subscriptions, usdRate) {
     [subscriptions, usdRate, alertPrefs.daysBefore]
   );
 
-  // Dispara no máximo 1 notificação automática por dia quando habilitado
   useEffect(() => {
-    if (!alertPrefs.browserEnabled || permission !== 'granted') return;
-    if (alertSummary.count === 0) return;
+    const canDispatchDaily =
+      alertPrefs.browserEnabled &&
+      permission === 'granted' &&
+      alertSummary.count > 0;
+    if (!canDispatchDaily) return;
 
-    const lastNotified = localStorage.getItem(STORAGE_KEYS.LAST_NOTIFIED);
-    if (!shouldTriggerDailyNotification(lastNotified)) return;
+    const lastNotifiedDate = localStorage.getItem(STORAGE_KEYS.LAST_NOTIFIED);
+    if (!shouldTriggerDailyNotification(lastNotifiedDate)) return;
 
     dispatchBrowserNotification(alertSummary.title, alertSummary.body).then(
-      (sent) => {
-        if (sent) {
+      (wasDispatched) => {
+        if (wasDispatched) {
           localStorage.setItem(STORAGE_KEYS.LAST_NOTIFIED, toIsoDate(new Date()));
         }
       }
     );
   }, [alertPrefs.browserEnabled, permission, alertSummary]);
 
-  const updateAlertPrefs = useCallback((patch) => {
-    setAlertPrefs((prev) => ({ ...prev, ...patch }));
+  const updateAlertPrefs = useCallback((prefsPatch) => {
+    setAlertPrefs((previousPrefs) => ({ ...previousPrefs, ...prefsPatch }));
   }, []);
 
   const toggleBrowserAlerts = useCallback(async () => {
@@ -61,26 +62,24 @@ export function useAlerts(subscriptions, usdRate) {
       return { enabled: false, permission };
     }
 
-    const nextPerm = await requestBrowserNotificationPermission();
-    setPermission(nextPerm);
+    const grantedPermission = await requestBrowserNotificationPermission();
+    setPermission(grantedPermission);
 
-    if (nextPerm === 'granted') {
+    if (grantedPermission === 'granted') {
       updateAlertPrefs({ browserEnabled: true });
-      return { enabled: true, permission: nextPerm };
+      return { enabled: true, permission: grantedPermission };
     }
 
-    return { enabled: false, permission: nextPerm };
+    return { enabled: false, permission: grantedPermission };
   }, [alertPrefs.browserEnabled, permission, updateAlertPrefs]);
 
   const testBrowserAlert = useCallback(async () => {
-    let currentPerm = getBrowserNotificationPermission();
-    if (currentPerm === 'default') {
-      currentPerm = await requestBrowserNotificationPermission();
-      setPermission(currentPerm);
+    let currentPermission = getBrowserNotificationPermission();
+    if (currentPermission === 'default') {
+      currentPermission = await requestBrowserNotificationPermission();
+      setPermission(currentPermission);
     }
-    if (currentPerm !== 'granted') {
-      return false;
-    }
+    if (currentPermission !== 'granted') return false;
     return dispatchBrowserNotification(alertSummary.title, alertSummary.body);
   }, [alertSummary]);
 

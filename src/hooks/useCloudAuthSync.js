@@ -8,9 +8,10 @@ import {
   saveSession,
 } from '../services/cloudSyncService';
 
+const AUTO_SYNC_DEBOUNCE_MS = 900;
+
 /**
- * Hook de autenticação híbrida e sincronização em nuvem plugável
- * (Local Sandbox, Firebase ou Supabase), preservando funcionamento offline.
+ * Hybrid authentication and pluggable cloud sync hook (Local Sandbox, Firebase, Supabase).
  */
 export function useCloudAuthSync({
   subscriptions,
@@ -20,9 +21,7 @@ export function useCloudAuthSync({
 }) {
   const [cloudConfig, setCloudConfig] = useState(getInitialCloudConfig);
   const [session, setSession] = useState(loadSavedSession);
-  const [syncStatus, setSyncStatus] = useState(() =>
-    loadSavedSession() ? 'synced' : 'local'
-  );
+  const [syncStatus, setSyncStatus] = useState(resolveInitialSyncStatus);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
 
@@ -33,12 +32,16 @@ export function useCloudAuthSync({
     async (activeSession, activeConfig) => {
       const driver = getCloudDriver(activeSession.provider);
       setSyncStatus('syncing');
-      const remote = await driver.pullState(activeSession, activeConfig);
+      const remoteSnapshot = await driver.pullState(activeSession, activeConfig);
+      const hasRemoteSubscriptions =
+        Boolean(remoteSnapshot) &&
+        Array.isArray(remoteSnapshot.subscriptions) &&
+        remoteSnapshot.subscriptions.length > 0;
 
-      if (remote && Array.isArray(remote.subscriptions) && remote.subscriptions.length > 0) {
+      if (hasRemoteSubscriptions) {
         skipNextAutoSyncRef.current = true;
-        onApplyRemoteState(remote);
-        setLastSyncedAt(remote.updatedAt || new Date().toISOString());
+        onApplyRemoteState(remoteSnapshot);
+        setLastSyncedAt(remoteSnapshot.updatedAt || new Date().toISOString());
         setSyncStatus('synced');
         return 'pulled';
       }
@@ -55,11 +58,10 @@ export function useCloudAuthSync({
     [subscriptions, usdRate, monthlyBudget, onApplyRemoteState]
   );
 
-  // Trata retorno de OAuth (ex: Supabase Google login)
   useEffect(() => {
     consumeOAuthRedirectSession(cloudConfig)
       .then((oauthSession) => {
-        if (!oauthSession) return;
+        if (!oauthSession) return undefined;
         setSession(oauthSession);
         saveSession(oauthSession);
         return hydrateFromRemote(oauthSession, cloudConfig);
@@ -67,20 +69,19 @@ export function useCloudAuthSync({
       .catch(() => {
         setSyncStatus('error');
       });
-    // Executa apenas na montagem inicial para capturar hash OAuth
+    // Runs once on mount to consume OAuth redirect hash
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Auto-sync com debounce quando logado
   useEffect(() => {
     if (!session) {
       setSyncStatus('local');
-      return;
+      return undefined;
     }
 
     if (skipNextAutoSyncRef.current) {
       skipNextAutoSyncRef.current = false;
-      return;
+      return undefined;
     }
 
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
@@ -98,7 +99,7 @@ export function useCloudAuthSync({
       } catch {
         setSyncStatus('error');
       }
-    }, 900);
+    }, AUTO_SYNC_DEBOUNCE_MS);
 
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
@@ -114,15 +115,16 @@ export function useCloudAuthSync({
     async (email, password, isSignUp = false) => {
       setIsAuthLoading(true);
       try {
-        const driver = getCloudDriver(cloudConfig.provider);
-        const nextSession = isSignUp
-          ? await driver.signUpWithEmail(email, password, cloudConfig)
-          : await driver.signInWithEmail(email, password, cloudConfig);
-
+        const nextSession = await executeEmailAuth(
+          cloudConfig,
+          email,
+          password,
+          isSignUp
+        );
         setSession(nextSession);
         saveSession(nextSession);
-        const action = await hydrateFromRemote(nextSession, cloudConfig);
-        return { session: nextSession, action };
+        const syncAction = await hydrateFromRemote(nextSession, cloudConfig);
+        return { session: nextSession, action: syncAction };
       } finally {
         setIsAuthLoading(false);
       }
@@ -135,13 +137,12 @@ export function useCloudAuthSync({
     try {
       const driver = getCloudDriver(cloudConfig.provider);
       const nextSession = await driver.signInWithGoogle(cloudConfig);
-      if (nextSession) {
-        setSession(nextSession);
-        saveSession(nextSession);
-        const action = await hydrateFromRemote(nextSession, cloudConfig);
-        return { session: nextSession, action };
-      }
-      return { redirected: true };
+      if (!nextSession) return { redirected: true };
+
+      setSession(nextSession);
+      saveSession(nextSession);
+      const syncAction = await hydrateFromRemote(nextSession, cloudConfig);
+      return { session: nextSession, action: syncAction };
     } finally {
       setIsAuthLoading(false);
     }
@@ -167,9 +168,9 @@ export function useCloudAuthSync({
       setLastSyncedAt(syncedAt);
       setSyncStatus('synced');
       return syncedAt;
-    } catch (err) {
+    } catch (syncError) {
       setSyncStatus('error');
-      throw err;
+      throw syncError;
     }
   }, [session, subscriptions, usdRate, monthlyBudget, cloudConfig]);
 
@@ -185,4 +186,15 @@ export function useCloudAuthSync({
     signOut,
     syncNow,
   };
+}
+
+function resolveInitialSyncStatus() {
+  if (loadSavedSession()) return 'synced';
+  return 'local';
+}
+
+function executeEmailAuth(cloudConfig, email, password, isSignUp) {
+  const driver = getCloudDriver(cloudConfig.provider);
+  if (isSignUp) return driver.signUpWithEmail(email, password, cloudConfig);
+  return driver.signInWithEmail(email, password, cloudConfig);
 }

@@ -5,20 +5,7 @@ import { advanceBillingDate, normalizeSubscription } from '../domain/subscriptio
 import { readStorageJSON, writeStorageJSON } from '../services/storageService';
 
 /**
- * Carrega assinaturas do localStorage ou inicializa com os 5 itens de demonstração.
- */
-function loadInitialSubscriptions() {
-  const saved = readStorageJSON(STORAGE_KEYS.SUBSCRIPTIONS, null);
-  if (Array.isArray(saved) && saved.length > 0) {
-    return saved.map(normalizeSubscription);
-  }
-  const defaults = getDefaultSubscriptions();
-  writeStorageJSON(STORAGE_KEYS.SUBSCRIPTIONS, defaults);
-  return defaults;
-}
-
-/**
- * Hook de estado e operações CRUD das assinaturas com persistência automática.
+ * Manages subscription CRUD operations, Undo restoration, and localStorage persistence.
  */
 export function useSubscriptions() {
   const [subscriptions, setSubscriptions] = useState(loadInitialSubscriptions);
@@ -27,33 +14,43 @@ export function useSubscriptions() {
     writeStorageJSON(STORAGE_KEYS.SUBSCRIPTIONS, subscriptions);
   }, [subscriptions]);
 
-  const saveSubscription = useCallback((draft, existingId = null) => {
+  const saveSubscription = useCallback((subscriptionDraft, existingId = null) => {
     const normalized = normalizeSubscription({
-      ...draft,
+      ...subscriptionDraft,
       id: existingId || `sub_${Date.now()}`,
     });
 
-    setSubscriptions((prev) =>
-      existingId
-        ? prev.map((item) => (item.id === existingId ? normalized : item))
-        : [...prev, normalized]
+    setSubscriptions((previousList) =>
+      upsertSubscriptionInList(previousList, normalized, existingId)
     );
 
     return normalized;
   }, []);
 
-  const deleteSubscription = useCallback((id) => {
-    setSubscriptions((prev) => prev.filter((item) => item.id !== id));
+  const deleteSubscription = useCallback((subscriptionId) => {
+    setSubscriptions((previousList) =>
+      previousList.filter((subscription) => subscription.id !== subscriptionId)
+    );
   }, []);
 
-  const markAsPaid = useCallback((sub) => {
-    const nextDate = advanceBillingDate(sub.dueDate, sub.cycle);
-    setSubscriptions((prev) =>
-      prev.map((item) =>
-        item.id === sub.id ? { ...item, dueDate: nextDate } : item
+  const restoreSubscription = useCallback((deletedSubscription) => {
+    setSubscriptions((previousList) => {
+      const alreadyExists = previousList.some(
+        (existing) => existing.id === deletedSubscription.id
+      );
+      if (alreadyExists) return previousList;
+      return [...previousList, normalizeSubscription(deletedSubscription)];
+    });
+  }, []);
+
+  const markAsPaid = useCallback((subscription) => {
+    const nextDueDate = advanceBillingDate(subscription.dueDate, subscription.cycle);
+    setSubscriptions((previousList) =>
+      previousList.map((entry) =>
+        applyUpdatedDueDateIfMatch(entry, subscription.id, nextDueDate)
       )
     );
-    return nextDate;
+    return nextDueDate;
   }, []);
 
   const resetToDemo = useCallback(() => {
@@ -62,16 +59,45 @@ export function useSubscriptions() {
     return defaults;
   }, []);
 
-  const replaceAll = useCallback((nextList) => {
-    setSubscriptions(nextList);
+  const replaceAll = useCallback((nextSubscriptions) => {
+    setSubscriptions(nextSubscriptions);
   }, []);
 
   return {
     subscriptions,
     saveSubscription,
     deleteSubscription,
+    restoreSubscription,
     markAsPaid,
     resetToDemo,
     replaceAll,
   };
+}
+
+function loadInitialSubscriptions() {
+  const savedSubscriptions = readStorageJSON(STORAGE_KEYS.SUBSCRIPTIONS, null);
+  const hasSavedItems =
+    Array.isArray(savedSubscriptions) && savedSubscriptions.length > 0;
+
+  if (hasSavedItems) {
+    return savedSubscriptions.map(normalizeSubscription);
+  }
+
+  const defaults = getDefaultSubscriptions();
+  writeStorageJSON(STORAGE_KEYS.SUBSCRIPTIONS, defaults);
+  return defaults;
+}
+
+function upsertSubscriptionInList(previousList, normalized, existingId) {
+  if (!existingId) return [...previousList, normalized];
+
+  return previousList.map((entry) => {
+    if (entry.id === existingId) return normalized;
+    return entry;
+  });
+}
+
+function applyUpdatedDueDateIfMatch(entry, targetId, nextDueDate) {
+  if (entry.id !== targetId) return entry;
+  return { ...entry, dueDate: nextDueDate };
 }

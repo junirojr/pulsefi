@@ -1,4 +1,12 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  useCallback,
+  Suspense,
+  lazy,
+} from 'react';
 import { ShieldCheck, SearchX } from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
@@ -23,25 +31,31 @@ import { useToast } from './hooks/useToast';
 import { Header } from './components/Header';
 import { FinancialSummaryCard } from './components/FinancialSummaryCard';
 import { UpcomingBillsCard } from './components/UpcomingBillsCard';
-import { CategoryDistributionCard } from './components/CategoryDistributionCard';
-import { CashflowProjectionCard } from './components/CashflowProjectionCard';
 import { SubscriptionFilters } from './components/SubscriptionFilters';
 import { SubscriptionRow } from './components/SubscriptionRow';
-import { SubscriptionModal } from './components/SubscriptionModal';
-import { CloudAccountModal } from './components/CloudAccountModal';
+import { ConfirmResetModal } from './components/ConfirmResetModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Toast } from './components/Toast';
 
+const CategoryDistributionCard = lazy(() =>
+  import('./components/CategoryDistributionCard')
+);
+const CashflowProjectionCard = lazy(() =>
+  import('./components/CashflowProjectionCard')
+);
+const SubscriptionModal = lazy(() => import('./components/SubscriptionModal'));
+const CloudAccountModal = lazy(() => import('./components/CloudAccountModal'));
+
 /**
- * PulseFi — Orquestrador principal do dashboard.
- * Mantém apenas coordenação de tela; regras de negócio vivem em `src/domain/`
- * e efeitos externos em `src/services/`.
+ * Top-level view orchestrator for PulseFi.
+ * Composes pure domain projections, side-effect hooks, and accessible UI sections.
  */
 export default function App() {
   const {
     subscriptions,
     saveSubscription,
     deleteSubscription,
+    restoreSubscription,
     markAsPaid,
     resetToDemo,
     replaceAll,
@@ -57,18 +71,23 @@ export default function App() {
 
   const { monthlyBudget, updateBudget, resetBudget } = useMonthlyBudget();
   const { canInstall: canInstallPwa, promptInstall } = usePwaInstall();
-  const { message: toastMessage, showToast } = useToast();
+  const { toast, showToast, dismissToast } = useToast();
 
   const handleApplyRemoteState = useCallback(
-    (remote) => {
-      if (Array.isArray(remote.subscriptions)) {
-        replaceAll(remote.subscriptions.map(normalizeSubscription));
+    (remoteSnapshot) => {
+      if (Array.isArray(remoteSnapshot.subscriptions)) {
+        replaceAll(remoteSnapshot.subscriptions.map(normalizeSubscription));
       }
-      if (remote.usdRate && !isNaN(Number(remote.usdRate))) {
-        setUsdRate(Number(remote.usdRate));
+
+      const numericRemoteRate = Number(remoteSnapshot.usdRate);
+      const hasValidRemoteRate =
+        Boolean(remoteSnapshot.usdRate) && !isNaN(numericRemoteRate);
+      if (hasValidRemoteRate) {
+        setUsdRate(numericRemoteRate);
       }
-      if (remote.monthlyBudget !== undefined) {
-        updateBudget(remote.monthlyBudget);
+
+      if (remoteSnapshot.monthlyBudget !== undefined) {
+        updateBudget(remoteSnapshot.monthlyBudget);
       }
     },
     [replaceAll, setUsdRate, updateBudget]
@@ -83,54 +102,54 @@ export default function App() {
 
   const alerts = useAlerts(subscriptions, usdRate);
 
-  // UI view state
   const [activeWorkspace, setActiveWorkspace] = useState('ALL');
   const [activeCategory, setActiveCategory] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeMobileTab, setActiveMobileTab] = useState('geral');
+  const [activeMobileTab, setActiveMobileTab] = useState('overview');
   const [isUsdPopoverOpen, setIsUsdPopoverOpen] = useState(false);
 
-  // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSub, setEditingSub] = useState(null);
+  const [isConfirmResetOpen, setIsConfirmResetOpen] = useState(false);
   const [cloudModalState, setCloudModalState] = useState({
     isOpen: false,
     tab: 'cloud',
   });
 
-  // DOM refs
   const searchInputRef = useRef(null);
   const subsSectionRef = useRef(null);
   const chartSectionRef = useRef(null);
   const fileImportInputRef = useRef(null);
 
-  // Atalho ⌘K / Ctrl+K para focar busca
   useEffect(() => {
-    const handleKeyDown = (event) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        searchInputRef.current?.focus();
-      }
+    const handleKeyDown = (keyEvent) => {
+      const isQuickSearchShortcut =
+        (keyEvent.metaKey || keyEvent.ctrlKey) &&
+        keyEvent.key.toLowerCase() === 'k';
+      if (!isQuickSearchShortcut) return;
+
+      keyEvent.preventDefault();
+      searchInputRef.current?.focus();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Derivados de domínio (memoizados)
   const workspaceCounts = useMemo(
     () => ({
       ALL: subscriptions.length,
-      Pessoal: subscriptions.filter((s) => s.workspace === 'Pessoal').length,
-      Trabalho: subscriptions.filter((s) => s.workspace === 'Trabalho').length,
+      Pessoal: subscriptions.filter(
+        (subscription) => subscription.workspace === 'Pessoal'
+      ).length,
+      Trabalho: subscriptions.filter(
+        (subscription) => subscription.workspace === 'Trabalho'
+      ).length,
     }),
     [subscriptions]
   );
 
   const workspaceSubscriptions = useMemo(
-    () =>
-      activeWorkspace === 'ALL'
-        ? subscriptions
-        : subscriptions.filter((s) => s.workspace === activeWorkspace),
+    () => selectSubscriptionsByWorkspace(subscriptions, activeWorkspace),
     [subscriptions, activeWorkspace]
   );
 
@@ -163,74 +182,75 @@ export default function App() {
     [workspaceSubscriptions, activeCategory, searchQuery]
   );
 
-  // Handlers de ação
   const handleOpenAddModal = () => {
     setEditingSub(null);
     setIsModalOpen(true);
   };
 
-  const handleOpenEditModal = (sub) => {
-    setEditingSub(sub);
+  const handleOpenEditModal = (subscription) => {
+    setEditingSub(subscription);
     setIsModalOpen(true);
   };
 
-  const handleSave = (draft, existingId) => {
-    const saved = saveSubscription(draft, existingId);
+  const handleSave = (subscriptionDraft, existingId) => {
+    const saved = saveSubscription(subscriptionDraft, existingId);
     setIsModalOpen(false);
     setEditingSub(null);
+    showToast(resolveSavedToastMessage(saved.name, existingId));
+  };
+
+  const handleMarkAsPaid = (subscription) => {
+    const nextDueDate = markAsPaid(subscription);
     showToast(
-      existingId
-        ? `"${saved.name}" atualizado.`
-        : `"${saved.name}" adicionado com sucesso.`
+      `"${subscription.name}" paga! Próxima cobrança: ${formatShortDate(nextDueDate)}.`
     );
   };
 
-  const handleMarkAsPaid = (sub) => {
-    const nextDate = markAsPaid(sub);
-    showToast(`"${sub.name}" paga! Próxima cobrança: ${formatShortDate(nextDate)}.`);
+  const handleDelete = (subscription) => {
+    deleteSubscription(subscription.id);
+    showToast(`"${subscription.name}" removida.`, {
+      durationMs: 5500,
+      actionLabel: 'Desfazer',
+      onAction: () => {
+        restoreSubscription(subscription);
+        showToast(`"${subscription.name}" restaurada!`);
+      },
+    });
   };
 
-  const handleDelete = (sub) => {
-    deleteSubscription(sub.id);
-    showToast(`"${sub.name}" removido.`);
-  };
-
-  const handleResetDemo = () => {
+  const handleConfirmResetDemo = () => {
     resetToDemo();
     resetRate();
     resetBudget();
     setActiveWorkspace('ALL');
     setActiveCategory('ALL');
     setSearchQuery('');
+    setIsConfirmResetOpen(false);
     showToast('Dados de demonstração restaurados.');
   };
 
   const handleUpdateBudget = (nextBudget) => {
-    const saved = updateBudget(nextBudget);
-    showToast(
-      saved
-        ? `Meta mensal definida: ${formatCurrency(saved)}`
-        : 'Meta de orçamento removida.'
-    );
+    const savedBudget = updateBudget(nextBudget);
+    showToast(resolveBudgetSavedToastMessage(savedBudget));
   };
 
   const handleFetchLiveUsdRate = async () => {
     try {
-      const rate = await refreshOnline();
-      showToast(`Cotação atualizada: US$ 1 = R$ ${formatRateBR(rate)}`);
+      const liveRate = await refreshOnline();
+      showToast(`Cotação atualizada: US$ 1 = R$ ${formatRateBR(liveRate)}`);
     } catch {
       showToast('Não foi possível buscar a cotação online. Edite manualmente.');
     }
   };
 
-  const handleUpdateUsdRate = (rate) => {
-    setUsdRate(rate);
-    showToast(`Cotação definida: US$ 1 = R$ ${formatRateBR(rate)}`);
+  const handleUpdateUsdRate = (nextRate) => {
+    setUsdRate(nextRate);
+    showToast(`Cotação definida: US$ 1 = R$ ${formatRateBR(nextRate)}`);
   };
 
   const handleInstallPwa = async () => {
-    const accepted = await promptInstall();
-    if (accepted) {
+    const wasAccepted = await promptInstall();
+    if (wasAccepted) {
       showToast('PulseFi instalado com sucesso!');
     }
   };
@@ -249,35 +269,51 @@ export default function App() {
     showToast('Backup JSON exportado com sucesso.');
   };
 
-  const handleImportJsonFile = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  const handleImportJsonFile = async (changeEvent) => {
+    const selectedFile = changeEvent.target.files?.[0];
+    if (!selectedFile) return;
+
     try {
-      const {
-        subscriptions: imported,
-        usdRate: importedRate,
-        monthlyBudget: importedBudget,
-      } = await parseBackupJsonFile(file);
-      replaceAll(imported);
-      if (importedRate) setUsdRate(importedRate);
-      if (importedBudget !== undefined) updateBudget(importedBudget);
+      const importedPayload = await parseBackupJsonFile(selectedFile);
+      replaceAll(importedPayload.subscriptions);
+      if (importedPayload.usdRate) setUsdRate(importedPayload.usdRate);
+      if (importedPayload.monthlyBudget !== undefined) {
+        updateBudget(importedPayload.monthlyBudget);
+      }
       setActiveWorkspace('ALL');
       setActiveCategory('ALL');
-      showToast(`${imported.length} assinatura(s) importada(s) com sucesso!`);
-    } catch (err) {
-      showToast(err.message || 'Erro ao importar backup JSON.');
+      showToast(
+        `${importedPayload.subscriptions.length} assinatura(s) importada(s) com sucesso!`
+      );
+    } catch (importError) {
+      showToast(importError.message || 'Erro ao importar backup JSON.');
     } finally {
-      event.target.value = '';
+      changeEvent.target.value = '';
     }
   };
 
-  const handleMobileNav = (tab) => {
-    setActiveMobileTab(tab);
-    if (tab === 'geral') window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (tab === 'planos') subsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-    if (tab === 'analise') chartSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-    if (tab === 'ajustes') handleResetDemo();
+  const handleMobileNav = (targetTab) => {
+    setActiveMobileTab(targetTab);
+    if (targetTab === 'overview') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (targetTab === 'plans') {
+      subsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (targetTab === 'analytics') {
+      chartSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (targetTab === 'cloud') {
+      setCloudModalState({ isOpen: true, tab: 'cloud' });
+    }
   };
+
+  const hasVisibleSubscriptions = filteredSubscriptions.length > 0;
+  const hasActiveAlerts =
+    alerts.alertSummary.count > 0 || alerts.alertPrefs.browserEnabled;
 
   return (
     <div className="bg-neutral-950 text-neutral-200 min-h-screen flex flex-col antialiased selection:bg-neutral-700 selection:text-white">
@@ -285,6 +321,7 @@ export default function App() {
         ref={fileImportInputRef}
         type="file"
         accept=".json,application/json"
+        aria-label="Selecionar arquivo JSON de backup"
         onChange={handleImportJsonFile}
         className="hidden"
       />
@@ -303,20 +340,22 @@ export default function App() {
         onExportCsv={handleExportCsv}
         onExportJson={handleExportJson}
         onTriggerImportJson={() => fileImportInputRef.current?.click()}
-        onResetDemo={handleResetDemo}
+        onRequestResetDemo={() => setIsConfirmResetOpen(true)}
         onOpenAddModal={handleOpenAddModal}
         canInstallPwa={canInstallPwa}
         onInstallPwa={handleInstallPwa}
         cloudSession={cloudAuth.session}
         syncStatus={cloudAuth.syncStatus}
-        hasActiveAlerts={alerts.alertSummary.count > 0 || alerts.alertPrefs.browserEnabled}
+        hasActiveAlerts={hasActiveAlerts}
         onOpenCloudModal={(tab) => setCloudModalState({ isOpen: true, tab })}
       />
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-28 lg:pb-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Coluna Esquerda: KPIs, Orçamento, Alertas e Distribuição */}
-          <aside className="lg:col-span-4 space-y-5 sm:space-y-6">
+          <aside
+            aria-label="Resumo financeiro e distribuição"
+            className="lg:col-span-4 space-y-5 sm:space-y-6"
+          >
             <FinancialSummaryCard
               metrics={metrics}
               activeWorkspace={activeWorkspace}
@@ -331,15 +370,21 @@ export default function App() {
               onMarkAsPaid={handleMarkAsPaid}
             />
 
-            <CategoryDistributionCard
-              breakdown={categoryBreakdown}
-              monthlyTotal={metrics.monthlyTotal}
-              sectionRef={chartSectionRef}
-            />
+            <Suspense
+              fallback={
+                <div className="h-52 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+              }
+            >
+              <CategoryDistributionCard
+                breakdown={categoryBreakdown}
+                monthlyTotal={metrics.monthlyTotal}
+                sectionRef={chartSectionRef}
+              />
+            </Suspense>
 
             <div className="p-3.5 rounded-xl border border-white/[0.05] bg-neutral-950 flex items-center gap-3 text-xs text-neutral-400">
               <div className="w-8 h-8 rounded-lg bg-neutral-900 border border-white/5 flex items-center justify-center text-neutral-300 shrink-0">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                <ShieldCheck className="w-4 h-4 text-emerald-400" aria-hidden="true" />
               </div>
               <div>
                 <p className="text-neutral-300 font-medium text-[11px]">
@@ -352,12 +397,25 @@ export default function App() {
             </div>
           </aside>
 
-          {/* Coluna Direita: Fluxo de Caixa 12 Meses, Filtros e Lista */}
-          <section ref={subsSectionRef} className="lg:col-span-8 space-y-4">
-            <CashflowProjectionCard
-              projection={cashflowProjection}
-              monthlyBudget={monthlyBudget}
-            />
+          <section
+            ref={subsSectionRef}
+            aria-labelledby="subscriptions-list-heading"
+            className="lg:col-span-8 space-y-4"
+          >
+            <h2 id="subscriptions-list-heading" className="sr-only">
+              Projeção anual e gerenciamento de assinaturas
+            </h2>
+
+            <Suspense
+              fallback={
+                <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+              }
+            >
+              <CashflowProjectionCard
+                projection={cashflowProjection}
+                monthlyBudget={monthlyBudget}
+              />
+            </Suspense>
 
             <SubscriptionFilters
               searchInputRef={searchInputRef}
@@ -368,42 +426,46 @@ export default function App() {
               visibleCount={filteredSubscriptions.length}
             />
 
-            {filteredSubscriptions.length > 0 ? (
-              <div className="space-y-2">
-                {filteredSubscriptions.map((sub) => (
+            {hasVisibleSubscriptions && (
+              <ul className="space-y-2" role="list">
+                {filteredSubscriptions.map((subscription) => (
                   <SubscriptionRow
-                    key={sub.id}
-                    subscription={sub}
+                    key={subscription.id}
+                    subscription={subscription}
                     usdRate={usdRate}
                     onMarkAsPaid={handleMarkAsPaid}
                     onEdit={handleOpenEditModal}
                     onDelete={handleDelete}
                   />
                 ))}
-              </div>
-            ) : (
+              </ul>
+            )}
+
+            {!hasVisibleSubscriptions && (
               <div className="text-center py-12 px-4 bg-neutral-900/40 rounded-xl border border-dashed border-white/10">
                 <div className="w-10 h-10 mx-auto rounded-lg bg-neutral-800/80 flex items-center justify-center text-neutral-400 mb-3">
-                  <SearchX className="w-5 h-5" />
+                  <SearchX className="w-5 h-5" aria-hidden="true" />
                 </div>
-                <h4 className="text-xs font-semibold text-neutral-200">
+                <h3 className="text-xs font-semibold text-neutral-200">
                   Nenhuma assinatura encontrada
-                </h4>
+                </h3>
                 <p className="text-[11px] text-neutral-500 mt-1 max-w-xs mx-auto">
                   Nenhum resultado corresponde aos filtros ou workspace selecionado.
                 </p>
                 <div className="mt-3 flex items-center justify-center gap-3">
                   {activeWorkspace !== 'ALL' && (
                     <button
+                      type="button"
                       onClick={() => setActiveWorkspace('ALL')}
-                      className="text-xs text-emerald-400 hover:text-emerald-300 underline font-medium"
+                      className="min-h-[36px] text-xs text-emerald-400 hover:text-emerald-300 underline font-medium"
                     >
                       Ver todos os workspaces
                     </button>
                   )}
                   <button
-                    onClick={handleResetDemo}
-                    className="text-xs text-neutral-300 hover:text-white underline font-medium"
+                    type="button"
+                    onClick={() => setIsConfirmResetOpen(true)}
+                    className="min-h-[36px] text-xs text-neutral-300 hover:text-white underline font-medium"
                   >
                     Recarregar demo
                   </button>
@@ -420,25 +482,58 @@ export default function App() {
         onOpenAddModal={handleOpenAddModal}
       />
 
-      <SubscriptionModal
-        isOpen={isModalOpen}
-        editingSub={editingSub}
-        defaultWorkspace={activeWorkspace}
-        usdRate={usdRate}
-        onClose={() => setIsModalOpen(false)}
-        onSave={handleSave}
+      {isModalOpen && (
+        <Suspense fallback={null}>
+          <SubscriptionModal
+            isOpen={isModalOpen}
+            editingSub={editingSub}
+            defaultWorkspace={activeWorkspace}
+            usdRate={usdRate}
+            onClose={() => setIsModalOpen(false)}
+            onSave={handleSave}
+          />
+        </Suspense>
+      )}
+
+      {cloudModalState.isOpen && (
+        <Suspense fallback={null}>
+          <CloudAccountModal
+            isOpen={cloudModalState.isOpen}
+            initialTab={cloudModalState.tab}
+            onClose={() =>
+              setCloudModalState((previous) => ({ ...previous, isOpen: false }))
+            }
+            cloudAuth={cloudAuth}
+            alerts={alerts}
+            onShowToast={showToast}
+          />
+        </Suspense>
+      )}
+
+      <ConfirmResetModal
+        isOpen={isConfirmResetOpen}
+        onCancel={() => setIsConfirmResetOpen(false)}
+        onConfirm={handleConfirmResetDemo}
       />
 
-      <CloudAccountModal
-        isOpen={cloudModalState.isOpen}
-        initialTab={cloudModalState.tab}
-        onClose={() => setCloudModalState((prev) => ({ ...prev, isOpen: false }))}
-        cloudAuth={cloudAuth}
-        alerts={alerts}
-        onShowToast={showToast}
-      />
-
-      <Toast message={toastMessage} />
+      <Toast toast={toast} onDismiss={dismissToast} />
     </div>
   );
+}
+
+function selectSubscriptionsByWorkspace(subscriptions, activeWorkspace) {
+  if (activeWorkspace === 'ALL') return subscriptions;
+  return subscriptions.filter(
+    (subscription) => subscription.workspace === activeWorkspace
+  );
+}
+
+function resolveSavedToastMessage(serviceName, existingId) {
+  if (existingId) return `"${serviceName}" atualizado.`;
+  return `"${serviceName}" adicionado com sucesso.`;
+}
+
+function resolveBudgetSavedToastMessage(savedBudget) {
+  if (savedBudget) return `Meta mensal definida: ${formatCurrency(savedBudget)}`;
+  return 'Meta de orçamento removida.';
 }

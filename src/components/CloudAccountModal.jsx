@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Cloud,
@@ -14,6 +14,134 @@ import {
 } from 'lucide-react';
 import { CLOUD_PROVIDERS } from '../domain/constants';
 
+/**
+ * Accessible dialog for Hybrid Cloud Sync (Local Sandbox, Firebase, Supabase)
+ * and Browser / Email Due-Bill Alerts.
+ */
+export function CloudAccountModal({
+  isOpen,
+  initialTab = 'cloud',
+  onClose,
+  cloudAuth,
+  alerts,
+  onShowToast,
+}) {
+  const [activeTab, setActiveTab] = useState(initialTab);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    setActiveTab(initialTab);
+
+    const handleKeyDown = (keyEvent) => {
+      if (keyEvent.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, initialTab, onClose]);
+
+  if (!isOpen) return null;
+
+  const cloudTabClass = resolveModalTabClass(activeTab === 'cloud');
+  const alertsTabClass = resolveModalTabClass(activeTab === 'alerts');
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cloud-modal-title"
+        onClick={(mouseEvent) => mouseEvent.stopPropagation()}
+        className="bg-neutral-900 border-t sm:border border-white/10 w-full max-w-md rounded-t-2xl sm:rounded-xl shadow-2xl p-5 overflow-hidden max-h-[90vh] overflow-y-auto"
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+          <div>
+            <h2
+              id="cloud-modal-title"
+              className="text-sm font-semibold text-white tracking-tight flex items-center gap-2"
+            >
+              <Cloud className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+              Nuvem &amp; Alertas
+            </h2>
+            <p className="text-[11px] text-neutral-400 mt-0.5">
+              Sincronize entre dispositivos e configure avisos automáticos
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar modal"
+            className="min-h-[36px] min-w-[36px] rounded-md text-neutral-400 hover:text-white hover:bg-neutral-800 flex items-center justify-center transition-colors"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Seções de nuvem e alertas"
+          className="grid grid-cols-2 gap-1.5 bg-neutral-950 p-1 rounded-lg border border-white/[0.06] my-4"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'cloud'}
+            onClick={() => setActiveTab('cloud')}
+            className={`min-h-[38px] py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-all ${cloudTabClass}`}
+          >
+            <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
+            Conta &amp; Sync
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'alerts'}
+            onClick={() => setActiveTab('alerts')}
+            className={`min-h-[38px] py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-all ${alertsTabClass}`}
+          >
+            <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+            Alertas &amp; E-mail
+          </button>
+        </div>
+
+        {activeTab === 'cloud' && (
+          <CloudTab
+            cloudConfig={cloudAuth.cloudConfig}
+            onUpdateCloudConfig={cloudAuth.updateCloudConfig}
+            session={cloudAuth.session}
+            syncStatus={cloudAuth.syncStatus}
+            lastSyncedAt={cloudAuth.lastSyncedAt}
+            isAuthLoading={cloudAuth.isAuthLoading}
+            onSignInWithEmail={cloudAuth.signInWithEmail}
+            onSignInWithGoogle={cloudAuth.signInWithGoogle}
+            onSignOut={cloudAuth.signOut}
+            onSyncNow={cloudAuth.syncNow}
+            onShowToast={onShowToast}
+          />
+        )}
+
+        {activeTab === 'alerts' && (
+          <AlertsTab
+            alertPrefs={alerts.alertPrefs}
+            onUpdateAlertPrefs={alerts.updateAlertPrefs}
+            permission={alerts.permission}
+            alertSummary={alerts.alertSummary}
+            isSendingEmail={alerts.isSendingEmail}
+            onToggleBrowserAlerts={alerts.toggleBrowserAlerts}
+            onTestBrowserAlert={alerts.testBrowserAlert}
+            onSendEmailAlertNow={alerts.sendEmailAlertNow}
+            onShowToast={onShowToast}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default CloudAccountModal;
+
 function CloudTab({
   cloudConfig,
   onUpdateCloudConfig,
@@ -27,58 +155,61 @@ function CloudTab({
   onSyncNow,
   onShowToast,
 }) {
-  const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
+  const [authMode, setAuthMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showProviderKeys, setShowProviderKeys] = useState(false);
-  const [errorMsg, setErrorMsg] = useState(null);
+  const [errorMessage, setErrorMessage] = useState(null);
 
-  const handleAuthSubmit = async (event) => {
-    event.preventDefault();
-    setErrorMsg(null);
+  const handleAuthSubmit = async (formEvent) => {
+    formEvent.preventDefault();
+    setErrorMessage(null);
     try {
-      const res = await onSignInWithEmail(email, password, authMode === 'signup');
-      onShowToast(
-        res.action === 'pulled'
-          ? 'Conectado! Dados restaurados da nuvem.'
-          : 'Conectado! Estado local sincronizado.'
+      const authResult = await onSignInWithEmail(
+        email,
+        password,
+        authMode === 'signup'
       );
+      onShowToast(resolvePostLoginToast(authResult.action));
       setEmail('');
       setPassword('');
-    } catch (err) {
-      setErrorMsg(err.message || 'Falha na autenticação.');
+    } catch (authError) {
+      setErrorMessage(authError.message || 'Falha na autenticação.');
     }
   };
 
   const handleGoogleLogin = async () => {
-    setErrorMsg(null);
+    setErrorMessage(null);
     try {
-      const res = await onSignInWithGoogle();
-      if (!res?.redirected) {
+      const googleResult = await onSignInWithGoogle();
+      if (!googleResult?.redirected) {
         onShowToast('Conectado com Google!');
       }
-    } catch (err) {
-      setErrorMsg(err.message || 'Erro ao conectar com Google.');
+    } catch (authError) {
+      setErrorMessage(authError.message || 'Erro ao conectar com Google.');
     }
   };
 
   const handleManualSync = async () => {
-    setErrorMsg(null);
+    setErrorMessage(null);
     try {
       await onSyncNow();
       onShowToast('Sincronização concluída!');
-    } catch (err) {
-      setErrorMsg(err.message || 'Erro ao sincronizar.');
+    } catch (syncError) {
+      setErrorMessage(syncError.message || 'Erro ao sincronizar.');
     }
   };
 
   const selectedProvider =
-    CLOUD_PROVIDERS.find((p) => p.id === cloudConfig.provider) ||
+    CLOUD_PROVIDERS.find((provider) => provider.id === cloudConfig.provider) ||
     CLOUD_PROVIDERS[0];
+  const toggleKeysLabel = resolveToggleKeysLabel(showProviderKeys);
+  const syncStatusText = resolveSyncStatusText(syncStatus);
+  const submitButtonLabel = resolveAuthSubmitLabel(isAuthLoading, authMode);
+  const syncSpinnerClass = resolveSpinnerClass(syncStatus === 'syncing');
 
   return (
     <div className="space-y-4">
-      {/* Seletor de Provedor Plugável */}
       <div className="bg-neutral-950/80 border border-white/[0.07] rounded-xl p-3 space-y-2.5">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-semibold text-neutral-300">
@@ -87,39 +218,38 @@ function CloudTab({
           {cloudConfig.provider !== 'local' && (
             <button
               type="button"
-              onClick={() => setShowProviderKeys((prev) => !prev)}
+              onClick={() => setShowProviderKeys((previous) => !previous)}
               className="text-[11px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
             >
-              <KeyRound className="w-3 h-3" />
-              {showProviderKeys ? 'Ocultar chaves' : 'Configurar chaves'}
+              <KeyRound className="w-3 h-3" aria-hidden="true" />
+              {toggleKeysLabel}
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5">
-          {CLOUD_PROVIDERS.map((p) => {
-            const active = cloudConfig.provider === p.id;
+        <div
+          role="group"
+          aria-label="Escolher provedor de nuvem"
+          className="grid grid-cols-3 gap-1.5"
+        >
+          {CLOUD_PROVIDERS.map((providerOption) => {
+            const isSelected = cloudConfig.provider === providerOption.id;
+            const buttonClass = resolveProviderButtonClass(isSelected);
+
             return (
               <button
-                key={p.id}
+                key={providerOption.id}
                 type="button"
                 disabled={Boolean(session)}
+                aria-pressed={isSelected}
                 onClick={() => {
-                  onUpdateCloudConfig({ ...cloudConfig, provider: p.id });
-                  setShowProviderKeys(p.id !== 'local');
-                  setErrorMsg(null);
+                  onUpdateCloudConfig({ ...cloudConfig, provider: providerOption.id });
+                  setShowProviderKeys(providerOption.id !== 'local');
+                  setErrorMessage(null);
                 }}
-                className={`px-2 py-1.5 rounded-lg text-[11px] font-medium border transition-all disabled:opacity-60 ${
-                  active
-                    ? 'bg-white text-neutral-950 border-white'
-                    : 'bg-neutral-900 text-neutral-400 border-white/[0.06] hover:text-white'
-                }`}
+                className={`min-h-[38px] px-2 py-1.5 rounded-lg text-[11px] font-medium border transition-all disabled:opacity-60 ${buttonClass}`}
               >
-                {p.id === 'local'
-                  ? 'Local/Demo'
-                  : p.id === 'firebase'
-                  ? 'Firebase'
-                  : 'Supabase'}
+                {providerOption.shortLabel}
               </button>
             );
           })}
@@ -130,80 +260,117 @@ function CloudTab({
           {session && ' (Saia da conta atual para trocar de provedor.)'}
         </p>
 
-        {/* Campos de credenciais runtime para Firebase ou Supabase */}
         {showProviderKeys && cloudConfig.provider === 'firebase' && (
           <div className="space-y-2 pt-2 border-t border-white/[0.06]">
-            <input
-              type="text"
-              placeholder="VITE_FIREBASE_API_KEY"
-              value={cloudConfig.firebaseApiKey}
-              onChange={(e) =>
-                onUpdateCloudConfig({
-                  ...cloudConfig,
-                  firebaseApiKey: e.target.value.trim(),
-                })
-              }
-              className="w-full bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
-            />
-            <input
-              type="text"
-              placeholder="VITE_FIREBASE_PROJECT_ID"
-              value={cloudConfig.firebaseProjectId}
-              onChange={(e) =>
-                onUpdateCloudConfig({
-                  ...cloudConfig,
-                  firebaseProjectId: e.target.value.trim(),
-                })
-              }
-              className="w-full bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
-            />
+            <div>
+              <label
+                htmlFor="cloud-firebase-apikey"
+                className="block text-[10px] text-neutral-400 mb-1"
+              >
+                Firebase API Key
+              </label>
+              <input
+                id="cloud-firebase-apikey"
+                type="text"
+                placeholder="AIzaSy..."
+                value={cloudConfig.firebaseApiKey}
+                onChange={(changeEvent) =>
+                  onUpdateCloudConfig({
+                    ...cloudConfig,
+                    firebaseApiKey: changeEvent.target.value.trim(),
+                  })
+                }
+                className="w-full bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="cloud-firebase-projectid"
+                className="block text-[10px] text-neutral-400 mb-1"
+              >
+                Firebase Project ID
+              </label>
+              <input
+                id="cloud-firebase-projectid"
+                type="text"
+                placeholder="meu-projeto-firebase"
+                value={cloudConfig.firebaseProjectId}
+                onChange={(changeEvent) =>
+                  onUpdateCloudConfig({
+                    ...cloudConfig,
+                    firebaseProjectId: changeEvent.target.value.trim(),
+                  })
+                }
+                className="w-full bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
+              />
+            </div>
           </div>
         )}
 
         {showProviderKeys && cloudConfig.provider === 'supabase' && (
           <div className="space-y-2 pt-2 border-t border-white/[0.06]">
-            <input
-              type="url"
-              placeholder="https://seu-projeto.supabase.co"
-              value={cloudConfig.supabaseUrl}
-              onChange={(e) =>
-                onUpdateCloudConfig({
-                  ...cloudConfig,
-                  supabaseUrl: e.target.value.trim(),
-                })
-              }
-              className="w-full bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
-            />
-            <input
-              type="text"
-              placeholder="Supabase Anon Key"
-              value={cloudConfig.supabaseAnonKey}
-              onChange={(e) =>
-                onUpdateCloudConfig({
-                  ...cloudConfig,
-                  supabaseAnonKey: e.target.value.trim(),
-                })
-              }
-              className="w-full bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
-            />
+            <div>
+              <label
+                htmlFor="cloud-supabase-url"
+                className="block text-[10px] text-neutral-400 mb-1"
+              >
+                Supabase Project URL
+              </label>
+              <input
+                id="cloud-supabase-url"
+                type="url"
+                placeholder="https://seu-projeto.supabase.co"
+                value={cloudConfig.supabaseUrl}
+                onChange={(changeEvent) =>
+                  onUpdateCloudConfig({
+                    ...cloudConfig,
+                    supabaseUrl: changeEvent.target.value.trim(),
+                  })
+                }
+                className="w-full bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="cloud-supabase-anonkey"
+                className="block text-[10px] text-neutral-400 mb-1"
+              >
+                Supabase Anon Key
+              </label>
+              <input
+                id="cloud-supabase-anonkey"
+                type="text"
+                placeholder="eyJhbGciOi..."
+                value={cloudConfig.supabaseAnonKey}
+                onChange={(changeEvent) =>
+                  onUpdateCloudConfig({
+                    ...cloudConfig,
+                    supabaseAnonKey: changeEvent.target.value.trim(),
+                  })
+                }
+                className="w-full bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
+              />
+            </div>
           </div>
         )}
       </div>
 
-      {errorMsg && (
-        <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-300 text-[11px] flex items-start gap-2">
-          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-          <span>{errorMsg}</span>
+      {errorMessage && (
+        <div
+          role="alert"
+          className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-300 text-[11px] flex items-start gap-2"
+        >
+          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{errorMessage}</span>
         </div>
       )}
 
-      {/* Estado Logado vs Formulário de Login */}
-      {session ? (
+      {session && (
         <div className="bg-neutral-950/70 border border-emerald-500/25 rounded-xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
                 <span className="text-xs font-semibold text-white truncate">
                   {session.displayName}
                 </span>
@@ -221,23 +388,16 @@ function CloudTab({
                 onSignOut();
                 onShowToast('Sessão encerrada. Modo local ativo.');
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-white/10 text-neutral-300 hover:text-rose-400 text-[11px] flex items-center gap-1"
+              className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-white/10 text-neutral-300 hover:text-rose-400 text-[11px] flex items-center gap-1"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
               Sair
             </button>
           </div>
 
           <div className="pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-[11px]">
             <span className="text-neutral-400">
-              Status:{' '}
-              <strong className="text-emerald-400">
-                {syncStatus === 'syncing'
-                  ? 'Sincronizando...'
-                  : syncStatus === 'error'
-                  ? 'Erro na sincronização'
-                  : 'Sincronizado'}
-              </strong>
+              Status: <strong className="text-emerald-400">{syncStatusText}</strong>
               {lastSyncedAt &&
                 ` • ${new Date(lastSyncedAt).toLocaleTimeString('pt-BR', {
                   hour: '2-digit',
@@ -248,77 +408,91 @@ function CloudTab({
               type="button"
               onClick={handleManualSync}
               disabled={syncStatus === 'syncing'}
-              className="inline-flex items-center gap-1 text-white hover:text-emerald-300 font-medium disabled:opacity-50"
+              className="min-h-[34px] inline-flex items-center gap-1 text-white hover:text-emerald-300 font-medium disabled:opacity-50"
             >
-              <RefreshCw
-                className={`w-3 h-3 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
-              />
+              <RefreshCw className={`w-3 h-3 ${syncSpinnerClass}`} aria-hidden="true" />
               Sincronizar
             </button>
           </div>
         </div>
-      ) : (
+      )}
+
+      {!session && (
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs">
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setAuthMode('login')}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${resolveSubTabClass(
                   authMode === 'login'
-                    ? 'bg-white/10 text-white'
-                    : 'text-neutral-400 hover:text-white'
-                }`}
+                )}`}
               >
                 Entrar
               </button>
               <button
                 type="button"
                 onClick={() => setAuthMode('signup')}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${resolveSubTabClass(
                   authMode === 'signup'
-                    ? 'bg-white/10 text-white'
-                    : 'text-neutral-400 hover:text-white'
-                }`}
+                )}`}
               >
                 Criar Conta
               </button>
             </div>
             <span className="text-[10px] text-neutral-500 flex items-center gap-1">
-              <CloudOff className="w-3 h-3" /> Modo Convidado Local
+              <CloudOff className="w-3 h-3" aria-hidden="true" /> Modo Convidado Local
             </span>
           </div>
 
           <form onSubmit={handleAuthSubmit} className="space-y-2.5">
-            <input
-              type="email"
-              required
-              placeholder="seu@email.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-neutral-950 border border-white/10 rounded-lg py-2 px-3 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
-            />
-            {cloudConfig.provider !== 'local' && (
+            <div>
+              <label
+                htmlFor="cloud-auth-email"
+                className="block text-[11px] font-medium text-neutral-300 mb-1"
+              >
+                E-mail
+              </label>
               <input
-                type="password"
+                id="cloud-auth-email"
+                type="email"
                 required
-                minLength={6}
-                placeholder="Senha (mín. 6 caracteres)"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-neutral-950 border border-white/10 rounded-lg py-2 px-3 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
+                autoComplete="email"
+                placeholder="seu@email.com"
+                value={email}
+                onChange={(changeEvent) => setEmail(changeEvent.target.value)}
+                className="w-full min-h-[40px] bg-neutral-950 border border-white/10 rounded-lg py-2 px-3 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
               />
+            </div>
+
+            {cloudConfig.provider !== 'local' && (
+              <div>
+                <label
+                  htmlFor="cloud-auth-password"
+                  className="block text-[11px] font-medium text-neutral-300 mb-1"
+                >
+                  Senha
+                </label>
+                <input
+                  id="cloud-auth-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="current-password"
+                  placeholder="Mínimo 6 caracteres"
+                  value={password}
+                  onChange={(changeEvent) => setPassword(changeEvent.target.value)}
+                  className="w-full min-h-[40px] bg-neutral-950 border border-white/10 rounded-lg py-2 px-3 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
+                />
+              </div>
             )}
+
             <button
               type="submit"
               disabled={isAuthLoading}
-              className="w-full py-2 rounded-lg bg-white hover:bg-neutral-200 text-neutral-950 font-medium text-xs transition-all disabled:opacity-50"
+              className="w-full min-h-[40px] py-2 rounded-lg bg-white hover:bg-neutral-200 text-neutral-950 font-medium text-xs transition-all disabled:opacity-50"
             >
-              {isAuthLoading
-                ? 'Conectando...'
-                : authMode === 'login'
-                ? 'Entrar com E-mail'
-                : 'Criar Conta & Sincronizar'}
+              {submitButtonLabel}
             </button>
           </form>
 
@@ -326,7 +500,7 @@ function CloudTab({
             type="button"
             onClick={handleGoogleLogin}
             disabled={isAuthLoading}
-            className="w-full py-2 rounded-lg bg-neutral-950 border border-white/10 hover:border-white/25 text-xs font-medium text-neutral-200 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+            className="w-full min-h-[40px] py-2 rounded-lg bg-neutral-950 border border-white/10 hover:border-white/25 text-xs font-medium text-neutral-200 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
           >
             <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -356,89 +530,84 @@ function AlertsTab({
   const [emailError, setEmailError] = useState(null);
 
   const handleToggleBrowser = async () => {
-    const res = await onToggleBrowserAlerts();
-    if (res.permission === 'unsupported') {
+    const toggleOutcome = await onToggleBrowserAlerts();
+    if (toggleOutcome.permission === 'unsupported') {
       onShowToast('Este navegador não suporta notificações nativas.');
       return;
     }
-    if (res.permission === 'denied') {
+    if (toggleOutcome.permission === 'denied') {
       onShowToast('Permissão bloqueada nas configurações do navegador.');
       return;
     }
-    onShowToast(
-      res.enabled
-        ? 'Alertas locais no navegador ativados!'
-        : 'Alertas locais desativados.'
-    );
+    onShowToast(resolveBrowserToggleToast(toggleOutcome.enabled));
   };
 
   const handleTestBrowser = async () => {
-    const sent = await onTestBrowserAlert();
-    onShowToast(
-      sent
-        ? 'Notificação de teste disparada!'
-        : 'Autorize notificações no navegador para testar.'
-    );
+    const wasDispatched = await onTestBrowserAlert();
+    onShowToast(resolveBrowserTestToast(wasDispatched));
   };
 
   const handleSendEmail = async () => {
     setEmailError(null);
     try {
-      const summary = await onSendEmailAlertNow();
-      onShowToast(`Resumo enviado (${summary.count} cobranças)!`);
-    } catch (err) {
-      setEmailError(err.message || 'Falha ao enviar e-mail.');
+      const sentSummary = await onSendEmailAlertNow();
+      onShowToast(`Resumo enviado (${sentSummary.count} cobranças)!`);
+    } catch (sendError) {
+      setEmailError(sendError.message || 'Falha ao enviar e-mail.');
     }
   };
 
+  const isBrowserActive =
+    alertPrefs.browserEnabled && permission === 'granted';
+  const browserButtonClass = resolveBrowserToggleButtonClass(isBrowserActive);
+  const browserButtonLabel = resolveBrowserToggleButtonLabel(isBrowserActive);
+  const sendEmailButtonLabel = resolveSendEmailButtonLabel(isSendingEmail);
+
   return (
     <div className="space-y-4">
-      {/* Notificações Locais no Navegador */}
       <div className="bg-neutral-950/80 border border-white/[0.07] rounded-xl p-3.5 space-y-3">
         <div className="flex items-center justify-between">
           <div>
-            <h4 className="text-xs font-semibold text-white flex items-center gap-1.5">
-              <Bell className="w-3.5 h-3.5 text-amber-400" />
+            <h3 className="text-xs font-semibold text-white flex items-center gap-1.5">
+              <Bell className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
               Notificações no Navegador
-            </h4>
+            </h3>
             <p className="text-[10px] text-neutral-500 mt-0.5">
               Alerta diário ao abrir o PulseFi com faturas próximas.
             </p>
           </div>
           <button
             type="button"
+            aria-pressed={isBrowserActive}
             onClick={handleToggleBrowser}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-              alertPrefs.browserEnabled && permission === 'granted'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                : 'bg-neutral-800 text-neutral-300 hover:text-white'
-            }`}
+            className={`min-h-[36px] px-3 py-1 rounded-md text-[11px] font-medium transition-colors ${browserButtonClass}`}
           >
-            {alertPrefs.browserEnabled && permission === 'granted'
-              ? 'Ativo'
-              : 'Ativar'}
+            {browserButtonLabel}
           </button>
         </div>
 
         <div className="flex items-center justify-between pt-2 border-t border-white/[0.06] text-[11px]">
-          <label className="text-neutral-400 flex items-center gap-2">
-            <span>Avisar com antecedência de:</span>
+          <div className="flex items-center gap-2">
+            <label htmlFor="alert-days-before" className="text-neutral-400">
+              Antecedência:
+            </label>
             <select
+              id="alert-days-before"
               value={alertPrefs.daysBefore}
-              onChange={(e) =>
-                onUpdateAlertPrefs({ daysBefore: Number(e.target.value) })
+              onChange={(changeEvent) =>
+                onUpdateAlertPrefs({ daysBefore: Number(changeEvent.target.value) })
               }
-              className="bg-neutral-900 border border-white/10 rounded-md px-2 py-0.5 text-white text-[11px]"
+              className="min-h-[34px] bg-neutral-900 border border-white/10 rounded-md px-2 py-0.5 text-white text-[11px]"
             >
               <option value={3}>3 dias</option>
               <option value={5}>5 dias</option>
               <option value={7}>7 dias</option>
             </select>
-          </label>
+          </div>
           <button
             type="button"
             onClick={handleTestBrowser}
-            className="text-emerald-400 hover:text-emerald-300 font-medium"
+            className="min-h-[34px] px-1 text-emerald-400 hover:text-emerald-300 font-medium"
           >
             Testar agora
           </button>
@@ -449,203 +618,243 @@ function AlertsTab({
         </p>
       </div>
 
-      {/* Alertas por E-mail (Webhook / Cloud Function / EmailJS) */}
       <div className="bg-neutral-950/80 border border-white/[0.07] rounded-xl p-3.5 space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <h4 className="text-xs font-semibold text-white flex items-center gap-1.5">
-              <Mail className="w-3.5 h-3.5 text-indigo-400" />
+            <h3 className="text-xs font-semibold text-white flex items-center gap-1.5">
+              <Mail className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
               Alertas por E-mail (Plugável)
-            </h4>
+            </h3>
             <p className="text-[10px] text-neutral-500 mt-0.5">
-              Envio automático agendado requer Cloud Function / Edge Function.
+              Envio agendado usa Cloud Function autenticada ou EmailJS.
             </p>
           </div>
-          <select
-            value={alertPrefs.emailDriver}
-            onChange={(e) =>
-              onUpdateAlertPrefs({ emailDriver: e.target.value })
-            }
-            className="bg-neutral-900 border border-white/10 rounded-md px-2 py-1 text-[11px] text-neutral-200"
-          >
-            <option value="webhook">Webhook / Function</option>
-            <option value="emailjs">EmailJS</option>
-          </select>
+          <div>
+            <label htmlFor="alert-email-driver" className="sr-only">
+              Provedor de envio de e-mail
+            </label>
+            <select
+              id="alert-email-driver"
+              value={alertPrefs.emailDriver}
+              onChange={(changeEvent) =>
+                onUpdateAlertPrefs({ emailDriver: changeEvent.target.value })
+              }
+              className="min-h-[34px] bg-neutral-900 border border-white/10 rounded-md px-2 py-1 text-[11px] text-neutral-200"
+            >
+              <option value="webhook">Webhook / Function</option>
+              <option value="emailjs">EmailJS</option>
+            </select>
+          </div>
         </div>
 
-        <input
-          type="email"
-          placeholder="E-mail de destino (ex: voce@email.com)"
-          value={alertPrefs.emailAddress}
-          onChange={(e) =>
-            onUpdateAlertPrefs({ emailAddress: e.target.value })
-          }
-          className="w-full bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
-        />
-
-        {alertPrefs.emailDriver === 'webhook' ? (
+        <div>
+          <label
+            htmlFor="alert-email-destination"
+            className="block text-[10px] text-neutral-400 mb-1"
+          >
+            E-mail de Destino
+          </label>
           <input
-            type="url"
-            placeholder="URL da Cloud Function / Edge Function / Webhook"
-            value={alertPrefs.webhookUrl}
-            onChange={(e) =>
-              onUpdateAlertPrefs({ webhookUrl: e.target.value })
+            id="alert-email-destination"
+            type="email"
+            placeholder="voce@email.com"
+            value={alertPrefs.emailAddress}
+            onChange={(changeEvent) =>
+              onUpdateAlertPrefs({ emailAddress: changeEvent.target.value })
             }
-            className="w-full bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
+            className="w-full min-h-[38px] bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
           />
-        ) : (
+        </div>
+
+        {alertPrefs.emailDriver === 'webhook' && (
+          <div className="space-y-2">
+            <div>
+              <label
+                htmlFor="alert-webhook-url"
+                className="block text-[10px] text-neutral-400 mb-1"
+              >
+                URL da Cloud Function / Webhook
+              </label>
+              <input
+                id="alert-webhook-url"
+                type="url"
+                placeholder="https://sua-funcao.vercel.app/api/send-email-alert"
+                value={alertPrefs.webhookUrl}
+                onChange={(changeEvent) =>
+                  onUpdateAlertPrefs({ webhookUrl: changeEvent.target.value })
+                }
+                className="w-full min-h-[38px] bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="alert-webhook-secret"
+                className="block text-[10px] text-neutral-400 mb-1"
+              >
+                Chave Secreta (`X-PulseFi-Secret`)
+              </label>
+              <input
+                id="alert-webhook-secret"
+                type="password"
+                placeholder="Segredo configurado em WEBHOOK_SECRET"
+                value={alertPrefs.webhookSecret || ''}
+                onChange={(changeEvent) =>
+                  onUpdateAlertPrefs({ webhookSecret: changeEvent.target.value })
+                }
+                className="w-full min-h-[38px] bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
+              />
+            </div>
+          </div>
+        )}
+
+        {alertPrefs.emailDriver === 'emailjs' && (
           <div className="grid grid-cols-3 gap-1.5">
-            <input
-              type="text"
-              placeholder="Service ID"
-              value={alertPrefs.emailjsServiceId}
-              onChange={(e) =>
-                onUpdateAlertPrefs({ emailjsServiceId: e.target.value })
-              }
-              className="bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none"
-            />
-            <input
-              type="text"
-              placeholder="Template ID"
-              value={alertPrefs.emailjsTemplateId}
-              onChange={(e) =>
-                onUpdateAlertPrefs({ emailjsTemplateId: e.target.value })
-              }
-              className="bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none"
-            />
-            <input
-              type="text"
-              placeholder="Public Key"
-              value={alertPrefs.emailjsPublicKey}
-              onChange={(e) =>
-                onUpdateAlertPrefs({ emailjsPublicKey: e.target.value })
-              }
-              className="bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none"
-            />
+            <div>
+              <label
+                htmlFor="alert-emailjs-service"
+                className="block text-[10px] text-neutral-400 mb-1"
+              >
+                Service ID
+              </label>
+              <input
+                id="alert-emailjs-service"
+                type="text"
+                placeholder="service_..."
+                value={alertPrefs.emailjsServiceId}
+                onChange={(changeEvent) =>
+                  onUpdateAlertPrefs({ emailjsServiceId: changeEvent.target.value })
+                }
+                className="w-full min-h-[38px] bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="alert-emailjs-template"
+                className="block text-[10px] text-neutral-400 mb-1"
+              >
+                Template ID
+              </label>
+              <input
+                id="alert-emailjs-template"
+                type="text"
+                placeholder="template_..."
+                value={alertPrefs.emailjsTemplateId}
+                onChange={(changeEvent) =>
+                  onUpdateAlertPrefs({ emailjsTemplateId: changeEvent.target.value })
+                }
+                className="w-full min-h-[38px] bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="alert-emailjs-pubkey"
+                className="block text-[10px] text-neutral-400 mb-1"
+              >
+                Public Key
+              </label>
+              <input
+                id="alert-emailjs-pubkey"
+                type="text"
+                placeholder="user_..."
+                value={alertPrefs.emailjsPublicKey}
+                onChange={(changeEvent) =>
+                  onUpdateAlertPrefs({ emailjsPublicKey: changeEvent.target.value })
+                }
+                className="w-full min-h-[38px] bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2 text-[11px] font-mono text-white placeholder-neutral-600 focus:outline-none"
+              />
+            </div>
           </div>
         )}
 
         {emailError && (
-          <p className="text-[11px] text-rose-400">{emailError}</p>
+          <p role="alert" className="text-[11px] text-rose-400">
+            {emailError}
+          </p>
         )}
 
         <button
           type="button"
           onClick={handleSendEmail}
           disabled={isSendingEmail}
-          className="w-full py-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/30 text-indigo-200 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+          className="w-full min-h-[40px] py-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/30 text-indigo-200 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
         >
-          <Send className="w-3.5 h-3.5" />
-          {isSendingEmail ? 'Enviando...' : 'Enviar Resumo por E-mail Agora'}
+          <Send className="w-3.5 h-3.5" aria-hidden="true" />
+          {sendEmailButtonLabel}
         </button>
       </div>
     </div>
   );
 }
 
-/**
- * Modal de Conta, Sincronização em Nuvem (híbrida) e Alertas/Notificações.
- */
-export function CloudAccountModal({
-  isOpen,
-  initialTab = 'cloud',
-  onClose,
-  cloudAuth,
-  alerts,
-  onShowToast,
-}) {
-  const [activeTab, setActiveTab] = useState(initialTab);
+/* ============================================================================
+ * Visual state helpers (no ternaries / no else)
+ * ========================================================================== */
 
-  React.useEffect(() => {
-    if (isOpen) setActiveTab(initialTab);
-  }, [isOpen, initialTab]);
+function resolveModalTabClass(isSelected) {
+  if (isSelected) return 'bg-neutral-800 text-white shadow-sm';
+  return 'text-neutral-400 hover:text-white';
+}
 
-  if (!isOpen) return null;
+function resolveProviderButtonClass(isSelected) {
+  if (isSelected) return 'bg-white text-neutral-950 border-white';
+  return 'bg-neutral-900 text-neutral-400 border-white/[0.06] hover:text-white';
+}
 
-  return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-neutral-900 border-t sm:border border-white/10 w-full max-w-md rounded-t-2xl sm:rounded-xl shadow-2xl p-5 overflow-hidden max-h-[90vh] overflow-y-auto"
-      >
-        <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-          <div>
-            <h3 className="text-sm font-semibold text-white tracking-tight flex items-center gap-2">
-              <Cloud className="w-4 h-4 text-emerald-400" />
-              Nuvem &amp; Alertas
-            </h3>
-            <p className="text-[11px] text-neutral-400 mt-0.5">
-              Sincronize entre dispositivos e configure avisos automáticos
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Fechar modal"
-            className="p-1 rounded-md text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+function resolveSubTabClass(isSelected) {
+  if (isSelected) return 'bg-white/10 text-white';
+  return 'text-neutral-400 hover:text-white';
+}
 
-        {/* Tabs */}
-        <div className="grid grid-cols-2 gap-1.5 bg-neutral-950 p-1 rounded-lg border border-white/[0.06] my-4">
-          <button
-            type="button"
-            onClick={() => setActiveTab('cloud')}
-            className={`py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-all ${
-              activeTab === 'cloud'
-                ? 'bg-neutral-800 text-white shadow-sm'
-                : 'text-neutral-400 hover:text-white'
-            }`}
-          >
-            <Cloud className="w-3.5 h-3.5" />
-            Conta &amp; Sync
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('alerts')}
-            className={`py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-all ${
-              activeTab === 'alerts'
-                ? 'bg-neutral-800 text-white shadow-sm'
-                : 'text-neutral-400 hover:text-white'
-            }`}
-          >
-            <Bell className="w-3.5 h-3.5" />
-            Alertas &amp; E-mail
-          </button>
-        </div>
+function resolvePostLoginToast(syncAction) {
+  if (syncAction === 'pulled') return 'Conectado! Dados restaurados da nuvem.';
+  return 'Conectado! Estado local sincronizado.';
+}
 
-        {activeTab === 'cloud' ? (
-          <CloudTab
-            cloudConfig={cloudAuth.cloudConfig}
-            onUpdateCloudConfig={cloudAuth.updateCloudConfig}
-            session={cloudAuth.session}
-            syncStatus={cloudAuth.syncStatus}
-            lastSyncedAt={cloudAuth.lastSyncedAt}
-            isAuthLoading={cloudAuth.isAuthLoading}
-            onSignInWithEmail={cloudAuth.signInWithEmail}
-            onSignInWithGoogle={cloudAuth.signInWithGoogle}
-            onSignOut={cloudAuth.signOut}
-            onSyncNow={cloudAuth.syncNow}
-            onShowToast={onShowToast}
-          />
-        ) : (
-          <AlertsTab
-            alertPrefs={alerts.alertPrefs}
-            onUpdateAlertPrefs={alerts.updateAlertPrefs}
-            permission={alerts.permission}
-            alertSummary={alerts.alertSummary}
-            isSendingEmail={alerts.isSendingEmail}
-            onToggleBrowserAlerts={alerts.toggleBrowserAlerts}
-            onTestBrowserAlert={alerts.testBrowserAlert}
-            onSendEmailAlertNow={alerts.sendEmailAlertNow}
-            onShowToast={onShowToast}
-          />
-        )}
-      </div>
-    </div>
-  );
+function resolveToggleKeysLabel(showProviderKeys) {
+  if (showProviderKeys) return 'Ocultar chaves';
+  return 'Configurar chaves';
+}
+
+function resolveSyncStatusText(syncStatus) {
+  if (syncStatus === 'syncing') return 'Sincronizando...';
+  if (syncStatus === 'error') return 'Erro na sincronização';
+  return 'Sincronizado';
+}
+
+function resolveAuthSubmitLabel(isAuthLoading, authMode) {
+  if (isAuthLoading) return 'Conectando...';
+  if (authMode === 'login') return 'Entrar com E-mail';
+  return 'Criar Conta & Sincronizar';
+}
+
+function resolveSpinnerClass(isSpinning) {
+  if (isSpinning) return 'animate-spin';
+  return '';
+}
+
+function resolveBrowserToggleToast(isEnabled) {
+  if (isEnabled) return 'Alertas locais no navegador ativados!';
+  return 'Alertas locais desativados.';
+}
+
+function resolveBrowserTestToast(wasDispatched) {
+  if (wasDispatched) return 'Notificação de teste disparada!';
+  return 'Autorize notificações no navegador para testar.';
+}
+
+function resolveBrowserToggleButtonClass(isActive) {
+  if (isActive) {
+    return 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+  }
+  return 'bg-neutral-800 text-neutral-300 hover:text-white';
+}
+
+function resolveBrowserToggleButtonLabel(isActive) {
+  if (isActive) return 'Ativo';
+  return 'Ativar';
+}
+
+function resolveSendEmailButtonLabel(isSendingEmail) {
+  if (isSendingEmail) return 'Enviando...';
+  return 'Enviar Resumo por E-mail Agora';
 }

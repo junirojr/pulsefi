@@ -1,26 +1,25 @@
 import { useState, useEffect, useCallback } from 'react';
 
 /**
- * Captura o evento `beforeinstallprompt` para oferecer instalação PWA nativa
- * quando suportada pelo navegador e o app ainda não estiver instalado.
+ * Captures `beforeinstallprompt` to offer native PWA installation when available.
  */
 export function usePwaInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
 
   useEffect(() => {
-    const isStandalone =
-      window.matchMedia?.('(display-mode: standalone)').matches ||
+    const isRunningStandalone =
+      Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
       window.navigator.standalone === true;
 
-    if (isStandalone) {
+    if (isRunningStandalone) {
       setIsInstalled(true);
-      return;
+      return undefined;
     }
 
-    const handleBeforeInstallPrompt = (event) => {
-      event.preventDefault();
-      setDeferredPrompt(event);
+    const handleBeforeInstallPrompt = (installEvent) => {
+      installEvent.preventDefault();
+      setDeferredPrompt(installEvent);
     };
 
     const handleAppInstalled = () => {

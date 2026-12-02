@@ -10,11 +10,8 @@ const ICON_COMPONENTS = {
   CreditCard,
 };
 
-/**
- * Renderiza o ícone correspondente à categoria da assinatura.
- */
 export function CategoryIcon({ category, className = 'w-4 h-4' }) {
-  const meta = CATEGORY_META[category] || CATEGORY_META['Outros'];
-  const Icon = ICON_COMPONENTS[meta.iconName] || CreditCard;
-  return <Icon className={className} />;
+  const categoryMeta = CATEGORY_META[category] || CATEGORY_META['Outros'];
+  const IconComponent = ICON_COMPONENTS[categoryMeta.iconName] || CreditCard;
+  return <IconComponent className={className} aria-hidden="true" />;
 }
