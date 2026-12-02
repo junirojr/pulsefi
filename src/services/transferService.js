@@ -97,18 +97,31 @@ function resolveCycleLabel(cycle) {
   return 'Mensal';
 }
 
-function escapeCsvField(rawValue) {
-  return `"${String(rawValue ?? '').replace(/"/g, '""')}"`;
+const MAX_IMPORTED_SUBSCRIPTIONS = 500;
+const CSV_FORMULA_PREFIX_PATTERN = /^[=+\-@\t\r]/;
+
+export function escapeCsvField(rawValue) {
+  const stringValue = String(rawValue ?? '');
+  const sanitized = neutralizeCsvFormula(stringValue);
+  return `"${sanitized.replace(/"/g, '""')}"`;
 }
 
-function extractValidatedBackupPayload(parsedBackup) {
+function neutralizeCsvFormula(textValue) {
+  if (CSV_FORMULA_PREFIX_PATTERN.test(textValue)) {
+    return `'${textValue}`;
+  }
+  return textValue;
+}
+
+export function extractValidatedBackupPayload(parsedBackup) {
   const rawSubscriptions = resolveRawSubscriptionsArray(parsedBackup);
   if (!rawSubscriptions) {
     throw new Error('Arquivo inválido. Use um backup JSON do PulseFi.');
   }
 
   const subscriptions = rawSubscriptions
-    .filter((entry) => Boolean(entry && entry.name))
+    .slice(0, MAX_IMPORTED_SUBSCRIPTIONS)
+    .filter((entry) => Boolean(entry && String(entry.name || '').trim()))
     .map(normalizeSubscription);
 
   if (subscriptions.length === 0) {

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
+  clearAccountLocalStorage,
   consumeOAuthRedirectSession,
   getCloudDriver,
   getInitialCloudConfig,
@@ -11,13 +12,15 @@ import {
 const AUTO_SYNC_DEBOUNCE_MS = 900;
 
 /**
- * Hybrid authentication and pluggable cloud sync hook (Local Sandbox, Firebase, Supabase).
+ * Hybrid authentication and pluggable cloud sync hook with strict session isolation.
+ * Clears previous account data on sign-out and guards in-flight requests against account switches.
  */
 export function useCloudAuthSync({
   subscriptions,
   usdRate,
   monthlyBudget,
   onApplyRemoteState,
+  onClearLocalSessionState,
 }) {
   const [cloudConfig, setCloudConfig] = useState(getInitialCloudConfig);
   const [session, setSession] = useState(loadSavedSession);
@@ -25,20 +28,27 @@ export function useCloudAuthSync({
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
 
+  const activeUidRef = useRef(session?.uid || null);
   const skipNextAutoSyncRef = useRef(false);
   const debounceTimerRef = useRef(null);
 
+  useEffect(() => {
+    activeUidRef.current = session?.uid || null;
+  }, [session]);
+
   const hydrateFromRemote = useCallback(
     async (activeSession, activeConfig) => {
+      activeUidRef.current = activeSession.uid;
       const driver = getCloudDriver(activeSession.provider);
       setSyncStatus('syncing');
-      const remoteSnapshot = await driver.pullState(activeSession, activeConfig);
-      const hasRemoteSubscriptions =
-        Boolean(remoteSnapshot) &&
-        Array.isArray(remoteSnapshot.subscriptions) &&
-        remoteSnapshot.subscriptions.length > 0;
 
-      if (hasRemoteSubscriptions) {
+      const remoteSnapshot = await driver.pullState(activeSession, activeConfig);
+      if (activeUidRef.current !== activeSession.uid) return 'aborted';
+
+      const hasRemoteDocument =
+        Boolean(remoteSnapshot) && Array.isArray(remoteSnapshot.subscriptions);
+
+      if (hasRemoteDocument) {
         skipNextAutoSyncRef.current = true;
         onApplyRemoteState(remoteSnapshot);
         setLastSyncedAt(remoteSnapshot.updatedAt || new Date().toISOString());
@@ -51,6 +61,8 @@ export function useCloudAuthSync({
         { subscriptions, usdRate, monthlyBudget },
         activeConfig
       );
+      if (activeUidRef.current !== activeSession.uid) return 'aborted';
+
       setLastSyncedAt(pushedAt);
       setSyncStatus('synced');
       return 'pushed';
@@ -85,7 +97,10 @@ export function useCloudAuthSync({
     }
 
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    const scheduledUid = session.uid;
+
     debounceTimerRef.current = setTimeout(async () => {
+      if (activeUidRef.current !== scheduledUid) return;
       try {
         setSyncStatus('syncing');
         const driver = getCloudDriver(session.provider);
@@ -94,10 +109,13 @@ export function useCloudAuthSync({
           { subscriptions, usdRate, monthlyBudget },
           cloudConfig
         );
+        if (activeUidRef.current !== scheduledUid) return;
         setLastSyncedAt(syncedAt);
         setSyncStatus('synced');
       } catch {
-        setSyncStatus('error');
+        if (activeUidRef.current === scheduledUid) {
+          setSyncStatus('error');
+        }
       }
     }, AUTO_SYNC_DEBOUNCE_MS);
 
@@ -149,14 +167,20 @@ export function useCloudAuthSync({
   }, [cloudConfig, hydrateFromRemote]);
 
   const signOut = useCallback(() => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    activeUidRef.current = null;
+    skipNextAutoSyncRef.current = true;
     setSession(null);
     saveSession(null);
+    clearAccountLocalStorage();
+    if (onClearLocalSessionState) onClearLocalSessionState();
     setSyncStatus('local');
     setLastSyncedAt(null);
-  }, []);
+  }, [onClearLocalSessionState]);
 
   const syncNow = useCallback(async () => {
     if (!session) return null;
+    const requestedUid = session.uid;
     setSyncStatus('syncing');
     try {
       const driver = getCloudDriver(session.provider);
@@ -165,11 +189,14 @@ export function useCloudAuthSync({
         { subscriptions, usdRate, monthlyBudget },
         cloudConfig
       );
+      if (activeUidRef.current !== requestedUid) return null;
       setLastSyncedAt(syncedAt);
       setSyncStatus('synced');
       return syncedAt;
     } catch (syncError) {
-      setSyncStatus('error');
+      if (activeUidRef.current === requestedUid) {
+        setSyncStatus('error');
+      }
       throw syncError;
     }
   }, [session, subscriptions, usdRate, monthlyBudget, cloudConfig]);

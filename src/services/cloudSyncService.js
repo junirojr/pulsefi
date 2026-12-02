@@ -54,6 +54,18 @@ export function saveSession(session) {
   writeStorageJSON(STORAGE_KEYS.AUTH_SESSION, session);
 }
 
+/**
+ * Purges all user-scoped data from localStorage on sign-out so a subsequent
+ * user on the same browser cannot see or inherit the previous account's data.
+ */
+export function clearAccountLocalStorage() {
+  removeStorageKey(STORAGE_KEYS.SUBSCRIPTIONS);
+  removeStorageKey(STORAGE_KEYS.USD_RATE);
+  removeStorageKey(STORAGE_KEYS.MONTHLY_BUDGET);
+  removeStorageKey(STORAGE_KEYS.ALERT_PREFS);
+  removeStorageKey(STORAGE_KEYS.LAST_NOTIFIED);
+}
+
 export async function consumeOAuthRedirectSession(cloudConfig) {
   if (!window.location.hash.includes('access_token=')) return null;
 
@@ -322,25 +334,28 @@ const supabaseDriver = {
 
   async pushState(session, snapshot, cloudConfig) {
     supabaseDriver.assertConfig(cloudConfig);
-    const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
     const updatedAt = new Date().toISOString();
+    const requestPayload = {
+      user_id: session.uid,
+      subscriptions: snapshot.subscriptions,
+      usd_rate: snapshot.usdRate,
+      monthly_budget: snapshot.monthlyBudget,
+      updated_at: updatedAt,
+    };
 
-    const upsertResponse = await fetch(`${baseUrl}/rest/v1/pulsefi_states`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: cloudConfig.supabaseAnonKey,
-        Authorization: `Bearer ${session.token}`,
-        Prefer: 'resolution=merge-duplicates',
-      },
-      body: JSON.stringify({
-        user_id: session.uid,
-        subscriptions: snapshot.subscriptions,
-        usd_rate: snapshot.usdRate,
-        monthly_budget: snapshot.monthlyBudget,
-        updated_at: updatedAt,
-      }),
-    });
+    const upsertResponse = await executeSupabaseAuthedFetch(
+      session,
+      cloudConfig,
+      '/rest/v1/pulsefi_states',
+      {
+        method: 'POST',
+        extraHeaders: {
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates',
+        },
+        body: JSON.stringify(requestPayload),
+      }
+    );
 
     if (!upsertResponse.ok) {
       const errorPayload = await upsertResponse.json().catch(() => ({}));
@@ -352,17 +367,16 @@ const supabaseDriver = {
 
   async pullState(session, cloudConfig) {
     supabaseDriver.assertConfig(cloudConfig);
-    const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-    const queryUrl = `${baseUrl}/rest/v1/pulsefi_states?user_id=eq.${encodeURIComponent(
+    const queryPath = `/rest/v1/pulsefi_states?user_id=eq.${encodeURIComponent(
       session.uid
     )}&select=*`;
 
-    const selectResponse = await fetch(queryUrl, {
-      headers: {
-        apikey: cloudConfig.supabaseAnonKey,
-        Authorization: `Bearer ${session.token}`,
-      },
-    });
+    const selectResponse = await executeSupabaseAuthedFetch(
+      session,
+      cloudConfig,
+      queryPath,
+      { method: 'GET' }
+    );
 
     if (!selectResponse.ok) {
       const errorPayload = await selectResponse.json().catch(() => ({}));
@@ -406,6 +420,65 @@ function buildSupabaseSession(authPayload) {
     token: authPayload.access_token,
     refreshToken: authPayload.refresh_token,
   };
+}
+
+async function executeSupabaseAuthedFetch(session, cloudConfig, path, options) {
+  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
+  const fullUrl = `${baseUrl}${path}`;
+
+  const firstResponse = await fetch(fullUrl, {
+    method: options.method || 'GET',
+    headers: {
+      apikey: cloudConfig.supabaseAnonKey,
+      Authorization: `Bearer ${session.token}`,
+      ...(options.extraHeaders || {}),
+    },
+    body: options.body,
+  });
+
+  if (firstResponse.status !== 401) return firstResponse;
+
+  const refreshedSession = await refreshSupabaseToken(session, cloudConfig);
+  if (!refreshedSession) return firstResponse;
+
+  return fetch(fullUrl, {
+    method: options.method || 'GET',
+    headers: {
+      apikey: cloudConfig.supabaseAnonKey,
+      Authorization: `Bearer ${refreshedSession.token}`,
+      ...(options.extraHeaders || {}),
+    },
+    body: options.body,
+  });
+}
+
+async function refreshSupabaseToken(session, cloudConfig) {
+  if (!session.refreshToken) return null;
+  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
+
+  const refreshResponse = await fetch(
+    `${baseUrl}/auth/v1/token?grant_type=refresh_token`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: cloudConfig.supabaseAnonKey,
+      },
+      body: JSON.stringify({ refresh_token: session.refreshToken }),
+    }
+  );
+
+  if (!refreshResponse.ok) return null;
+  const refreshedPayload = await refreshResponse.json();
+  if (!refreshedPayload.access_token) return null;
+
+  const updatedSession = {
+    ...session,
+    token: refreshedPayload.access_token,
+    refreshToken: refreshedPayload.refresh_token || session.refreshToken,
+  };
+  saveSession(updatedSession);
+  return updatedSession;
 }
 
 function buildFirestoreStateUrl(projectId, userId) {

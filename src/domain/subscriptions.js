@@ -3,6 +3,21 @@ import { formatMonthLabel } from './formatters';
 
 const MILLISECONDS_PER_DAY = 1000 * 60 * 60 * 24;
 const UNBOUNDED_FUTURE_DAYS = 999;
+const MAX_SUBSCRIPTION_PRICE = 10000000;
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isValidIsoDate(dateString) {
+  if (typeof dateString !== 'string') return false;
+  if (!ISO_DATE_PATTERN.test(dateString)) return false;
+
+  const [year, month, day] = dateString.split('-').map(Number);
+  const parsed = new Date(year, month - 1, day);
+  return (
+    parsed.getFullYear() === year &&
+    parsed.getMonth() === month - 1 &&
+    parsed.getDate() === day
+  );
+}
 
 export function getOffsetDate(daysOffset, baseDate = new Date()) {
   const shiftedDate = new Date(baseDate.getTime());
@@ -18,7 +33,7 @@ export function toIsoDate(dateInstance) {
 }
 
 export function getDaysUntil(targetDateString, referenceDate = new Date()) {
-  if (!targetDateString) return UNBOUNDED_FUTURE_DAYS;
+  if (!isValidIsoDate(targetDateString)) return UNBOUNDED_FUTURE_DAYS;
 
   const startOfToday = new Date(referenceDate.getTime());
   startOfToday.setHours(0, 0, 0, 0);
@@ -35,7 +50,7 @@ export function getDaysUntil(targetDateString, referenceDate = new Date()) {
  * clamping month-end overflow (e.g. Jan 31 -> Feb 28/29).
  */
 export function advanceBillingDate(dateString, billingCycle) {
-  const effectiveDateString = dateString || getOffsetDate(0);
+  const effectiveDateString = resolveSafeIsoDate(dateString, 0);
   const [year, month, day] = effectiveDateString.split('-').map(Number);
   const nextBillingDate = new Date(year, month - 1, day);
 
@@ -57,17 +72,20 @@ export function advanceBillingDate(dateString, billingCycle) {
 
 export function normalizeSubscription(rawRecord) {
   const generatedId = `sub_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const rawDueDate = rawRecord.dueDate || rawRecord.nextBillingDate;
 
   return {
     id: rawRecord.id || generatedId,
-    name: String(rawRecord.name || '').trim(),
-    price: Number(rawRecord.price ?? rawRecord.amount ?? 0),
+    name: String(rawRecord.name || '').trim().slice(0, 80),
+    price: sanitizeSubscriptionPrice(rawRecord.price ?? rawRecord.amount),
     currency: resolveNormalizedCurrency(rawRecord.currency),
     cycle: resolveNormalizedCycle(rawRecord.cycle),
     category: resolveNormalizedCategory(rawRecord.category),
     workspace: resolveNormalizedWorkspace(rawRecord.workspace),
-    cardMeta: rawRecord.cardMeta || DEFAULT_PAYMENT_METHOD,
-    dueDate: rawRecord.dueDate || rawRecord.nextBillingDate || getOffsetDate(7),
+    cardMeta: String(rawRecord.cardMeta || DEFAULT_PAYMENT_METHOD)
+      .trim()
+      .slice(0, 50),
+    dueDate: resolveSafeIsoDate(rawDueDate, 7),
   };
 }
 
@@ -191,6 +209,19 @@ export function calculateBudgetStatus(monthlyTotal, monthlyBudget) {
 /* ============================================================================
  * Internal domain helpers (below main exported flow)
  * ========================================================================== */
+
+function resolveSafeIsoDate(candidateDate, fallbackOffsetDays) {
+  if (isValidIsoDate(candidateDate)) return candidateDate;
+  return getOffsetDate(fallbackOffsetDays);
+}
+
+function sanitizeSubscriptionPrice(rawPrice) {
+  const numeric = Number(rawPrice);
+  const isInvalidOrNegative = !Number.isFinite(numeric) || numeric < 0;
+  if (isInvalidOrNegative) return 0;
+  if (numeric > MAX_SUBSCRIPTION_PRICE) return MAX_SUBSCRIPTION_PRICE;
+  return Math.round(numeric * 100) / 100;
+}
 
 function resolveNormalizedCurrency(currencyCode) {
   if (currencyCode === 'USD') return 'USD';

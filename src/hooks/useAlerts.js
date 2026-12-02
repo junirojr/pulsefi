@@ -93,9 +93,14 @@ export function useAlerts(subscriptions, usdRate) {
     }
   }, [alertPrefs, alertSummary]);
 
+  const resetAlertPrefs = useCallback(() => {
+    setAlertPrefs({ ...DEFAULT_ALERT_PREFS });
+  }, []);
+
   return {
     alertPrefs,
     updateAlertPrefs,
+    resetAlertPrefs,
     permission,
     alertSummary,
     isSendingEmail,
