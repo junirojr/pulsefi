@@ -38,7 +38,6 @@ import { SubscriptionRow } from './components/SubscriptionRow';
 import { OnboardingGuide } from './components/OnboardingGuide';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Toast } from './components/Toast';
-import { DEFAULT_MONTHLY_BUDGET } from './domain/constants';
 
 const CategoryDistributionCard = lazy(() =>
   import('./components/CategoryDistributionCard')
@@ -458,13 +457,13 @@ export default function App() {
             {subscriptions.length === 0 && (
               <OnboardingGuide
                 isAuthenticated={Boolean(cloudAuth.session)}
-                hasBudget={Boolean(monthlyBudget && monthlyBudget > 0)}
+                monthlyBudget={monthlyBudget}
                 onOpenAddModal={handleOpenAddModal}
                 onQuickAddService={handleOpenQuickAddService}
                 onOpenAccountModal={() =>
                   setCloudModalState({ isOpen: true, tab: 'cloud' })
                 }
-                onSetQuickBudget={() => handleUpdateBudget(DEFAULT_MONTHLY_BUDGET)}
+                onUpdateBudget={handleUpdateBudget}
               />
             )}
 
