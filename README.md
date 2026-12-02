@@ -1,78 +1,90 @@
-# PulseFi — Dashboard de Controle de Assinaturas
+# PulseFi — Gestão Financeira de Assinaturas
 
-**PulseFi** é uma aplicação web moderna, responsiva e 100% estática para gerenciamento financeiro de assinaturas e serviços recorrentes. Projetada com visual Dark Mode inspirado em produtos SaaS financeiros, funciona diretamente no navegador usando `localStorage` e está pronta para hospedagem gratuita no **GitHub Pages**.
+**PulseFi** é uma aplicação web moderna, responsiva e 100% estática para controle financeiro de assinaturas e serviços recorrentes. Projetada com estética Dark Mode inspirada em produtos SaaS financeiros (Linear / Stripe), funciona integralmente no navegador com persistência em `localStorage` e backup portátil em JSON/CSV.
 
----
-
-## ✨ Funcionalidades Principais
-
-- **Cards de KPI em Tempo Real:**
-  - **Gasto Mensal Estimado:** Soma automática das assinaturas mensais com o valor proporcional das assinaturas anuais (`Anual / 12`).
-  - **Projeção Anual Total:** Estimativa do impacto financeiro acumulado em 12 meses.
-  - **Alerta de Próximos Vencimentos:** Identifica e destaca serviços com cobrança prevista para os próximos 7 dias.
-- **Gráfico de Distribuição (Donut Chart):**
-  - Visualização interativa dos gastos mensais equivalentes divididos por categoria (*Streaming*, *Software & Nuvem*, *Saúde & Fitness*, *Educação*, *Outros*).
-- **CRUD Completo com Persistência (`localStorage`):**
-  - Adição, edição e exclusão de assinaturas através de modal intuitivo.
-  - Pré-carregamento automático de **5 assinaturas de demonstração** com datas dinâmicas na primeira visita.
-  - Ordenação automática pela data de vencimento mais próxima, busca por nome, filtro por categoria e botão para **Resetar Dados Demo**.
-- **Exportação para CSV:**
-  - Exportação instantânea de todas as assinaturas cadastradas em arquivo `.csv` compatível com Excel e Google Sheets (codificação UTF-8 com BOM).
+🔗 **Demo ao vivo:** [junirojr.github.io/pulsefi](https://junirojr.github.io/pulsefi/)
 
 ---
 
-## 🛠️ Tecnologias Utilizadas
+## ✨ Funcionalidades
 
-- **[React 18](https://react.dev/)** — Biblioteca para construção da interface de usuário
-- **[Vite](https://vitejs.dev/)** — Bundler rápido com `base: './'` configurado para GitHub Pages
-- **[Tailwind CSS](https://tailwindcss.com/)** — Estilização utilitária Dark Mode (`slate-950`, `slate-900`, `indigo-500`, `emerald-400`)
-- **[Recharts](https://recharts.org/)** — Gráfico de rosca responsivo e interativo
-- **[Lucide React](https://lucide.dev/)** — Ícones vetoriais modernos
-
----
-
-## 🚀 Como Rodar Localmente
-
-1. **Acesse a pasta do projeto:**
-   ```bash
-   cd pulsefi
-   ```
-
-2. **Instale as dependências:**
-   ```bash
-   npm install
-   ```
-
-3. **Inicie o servidor de desenvolvimento:**
-   ```bash
-   npm run dev
-   ```
-
-4. Abra o endereço exibido no terminal (geralmente `http://localhost:5173`).
+- **Workspaces Independentes:** alterne entre *Pessoal & Trabalho*, *Pessoal* e *Trabalho* recalculando KPIs, alertas e gráficos em tempo real.
+- **KPIs Financeiros:**
+  - **Total Mensal Projetado** (`Mensais + Anuais / 12` já convertidos para `R$`).
+  - **Compromisso Anual** e **Ticket Médio**.
+  - **Alertas de 7 dias:** destaca cobranças próximas com ação rápida **Marcar como Paga**.
+- **Marcar como Paga:** avança automaticamente a data de vencimento (+1 mês ou +1 ano), respeitando meses com menos dias.
+- **Multi-moeda (BRL / USD):** cadastre serviços em `R$` ou `US$` com conversão automática, edição manual da cotação ou atualização online via AwesomeAPI.
+- **Gráfico de Distribuição (Donut Chart):** alocação mensal por categoria (*Streaming*, *Software & Nuvem*, *Saúde & Fitness*, *Educação*, *Outros*).
+- **CRUD Completo & Busca Rápida (`⌘K` / `Ctrl+K`):** modal adaptativo (Dialog no desktop / Bottom Sheet no mobile), ordenação por vencimento, filtros por categoria e reset de dados demo.
+- **Portabilidade de Dados:** exportação de planilha `.csv` (UTF-8 BOM) e exportação/importação de backup completo `.json`.
 
 ---
 
-## 🌐 Como Fazer Deploy no GitHub Pages
+## 🏗️ Arquitetura & Padrões de Código
 
-O arquivo `vite.config.js` já está configurado com `base: './'`, garantindo que todos os caminhos de assets funcionem em qualquer subdiretório do GitHub Pages.
+O projeto adota **Clean Architecture leve** orientada a **KISS, DRY e YAGNI**, separando regras puras de negócio, integrações externas, estado React e apresentação:
 
-### Opção 1: Deploy manual da pasta `dist` (via `gh-pages`)
+```text
+src/
+├── domain/                        # Regras puras de negócio (0 dependências de React/DOM)
+│   ├── constants.js               # Categorias, workspaces, moedas e chaves de storage
+│   ├── formatters.js              # Formatação de moeda (BRL/USD), câmbio e datas
+│   ├── subscriptions.js           # Cálculos de KPIs, conversão cambial, avanço de ciclo e filtros
+│   └── mockData.js                # Dados iniciais realistas com datas dinâmicas
+├── services/                      # Efeitos externos isolados (Browser / HTTP)
+│   ├── storageService.js          # Leitura/escrita segura no localStorage
+│   ├── exchangeRateService.js     # Consulta online USD -> BRL (AwesomeAPI)
+│   └── transferService.js         # Exportação CSV/JSON e validação de importação JSON
+├── hooks/                         # Estado e interações reutilizáveis
+│   ├── useSubscriptions.js        # CRUD, marcar como paga, reset e persistência
+│   ├── useUsdRate.js              # Estado e atualização da cotação USD/BRL
+│   ├── useToast.js                # Feedback temporário com limpeza de timer
+│   └── useClickOutside.js         # Fechamento por clique externo e tecla Escape (DRY)
+├── components/                    # Componentes focados e legíveis (SRP)
+│   ├── Header.jsx
+│   ├── FinancialSummaryCard.jsx
+│   ├── UpcomingBillsCard.jsx
+│   ├── CategoryDistributionCard.jsx
+│   ├── SubscriptionFilters.jsx
+│   ├── SubscriptionRow.jsx
+│   ├── SubscriptionModal.jsx
+│   ├── MobileBottomNav.jsx
+│   ├── CategoryIcon.jsx
+│   ├── PulseFiLogo.jsx
+│   └── Toast.jsx
+└── App.jsx                        # Orquestrador fino compondo hooks e componentes
+```
 
-1. Instale o pacote `gh-pages` como dependência de desenvolvimento:
-   ```bash
-   npm install -D gh-pages
-   ```
-2. Gere a build de produção:
-   ```bash
-   npm run build
-   ```
-3. Publique a pasta `dist` na branch `gh-pages`:
-   ```bash
-   npx gh-pages -d dist
-   ```
-4. No seu repositório do GitHub, acesse **Settings > Pages** e selecione a branch `gh-pages`.
+---
 
-### Opção 2: Deploy via GitHub Actions
+## 🛠️ Stack
 
-1. Faça o commit e push do projeto para o seu repositório no GitHub.
-2. Em **Settings > Pages**, em **Build and deployment**, escolha **GitHub Actions** e utilize o workflow padrão de **Static HTML / Vite** apontando para o diretório `./dist` gerado por `npm run build`.
+- **React 18** + **Vite 5** (`base: './'`)
+- **Tailwind CSS 3** (Dark Mode, fontes *Inter*, *Geist* e *JetBrains Mono*)
+- **Recharts** (Donut Chart responsivo)
+- **Lucide React** (ícones vetoriais)
+- **GitHub Actions** (build e deploy contínuo no GitHub Pages)
+
+---
+
+## 🚀 Rodando Localmente
+
+```bash
+cd pulsefi
+npm install
+npm run dev
+```
+
+Para gerar o bundle de produção:
+
+```bash
+npm run build
+npm run preview
+```
+
+---
+
+## 🌐 Deploy (GitHub Pages)
+
+O workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) publica automaticamente a pasta `./dist` no GitHub Pages a cada `git push` na branch `main`.
