@@ -92,31 +92,31 @@ export function Header({
     <header className="sticky top-0 z-40 bg-neutral-950/85 backdrop-blur-md border-b border-white/[0.07] pt-safe">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-2">
         {/* Brand & Workspace Switcher */}
-        <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <PulseFiLogo className="w-8 h-8 shrink-0" />
-            <h1 className="font-semibold text-sm tracking-tight text-white font-display">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
+          <div className="flex items-center gap-2 shrink-0">
+            <PulseFiLogo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
+            <h1 className="font-semibold text-sm tracking-tight text-white font-display hidden xs:block sm:block">
               Pulse<span className="text-emerald-400">Fi</span>
             </h1>
           </div>
 
           <div className="h-4 w-px bg-white/10 hidden sm:block" aria-hidden="true" />
 
-          <div ref={workspaceMenuRef} className="relative">
+          <div ref={workspaceMenuRef} className="relative min-w-0">
             <button
               type="button"
               aria-haspopup="menu"
               aria-expanded={isWorkspaceMenuOpen}
               onClick={() => setIsWorkspaceMenuOpen((previous) => !previous)}
-              className="min-h-[38px] sm:min-h-0 flex items-center gap-2 text-xs text-neutral-300 bg-neutral-900 hover:bg-neutral-850 border border-white/[0.08] hover:border-white/15 py-1.5 px-2.5 rounded-full sm:rounded-md transition-all"
+              className="min-h-[38px] sm:min-h-0 max-w-full flex items-center gap-1.5 sm:gap-2 text-xs text-neutral-300 bg-neutral-900 hover:bg-neutral-850 border border-white/[0.08] hover:border-white/15 py-1.5 px-2 sm:px-2.5 rounded-full sm:rounded-md transition-all"
               title="Filtrar por workspace"
             >
               <span className={`w-2 h-2 rounded-full shrink-0 ${workspaceDotClass}`} />
-              <span className="font-medium truncate max-w-[105px] sm:max-w-none">
+              <span className="font-medium truncate max-w-[78px] sm:max-w-none">
                 {activeWorkspaceLabel}
               </span>
               <ChevronsUpDown
-                className="w-3 h-3 text-neutral-500 ml-0.5 shrink-0"
+                className="w-3 h-3 text-neutral-500 shrink-0"
                 aria-hidden="true"
               />
             </button>
