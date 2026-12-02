@@ -67,12 +67,50 @@ export function clearAccountLocalStorage() {
   removeStorageKey(STORAGE_KEYS.LAST_NOTIFIED);
 }
 
+export function inspectAuthRedirectStatus() {
+  const searchParams = new URLSearchParams(window.location.search);
+  const hashString = stripLeadingHash(window.location.hash);
+  const hashParams = new URLSearchParams(hashString);
+
+  const errorCode = hashParams.get('error') || searchParams.get('error');
+  const errorDescription =
+    hashParams.get('error_description') ||
+    searchParams.get('error_description');
+
+  if (errorCode) {
+    cleanAuthUrlParams();
+    return {
+      kind: 'error',
+      message:
+        errorDescription ||
+        'O link de confirmação expirou ou já foi utilizado. Tente entrar na sua conta.',
+    };
+  }
+
+  const hashType = hashParams.get('type');
+  const hasConfirmedFlag = searchParams.get('email_confirmed') === '1';
+  const hasAccessToken = Boolean(hashParams.get('access_token'));
+
+  if (hashType === 'signup' || hasConfirmedFlag) {
+    if (!hasAccessToken) {
+      cleanAuthUrlParams();
+    }
+    return {
+      kind: 'email_confirmed',
+      hasAccessToken,
+    };
+  }
+
+  return { kind: 'none' };
+}
+
 export async function consumeOAuthRedirectSession(cloudConfig) {
   if (!window.location.hash.includes('access_token=')) return null;
 
   const hashParams = new URLSearchParams(window.location.hash.slice(1));
   const accessToken = hashParams.get('access_token');
   const refreshToken = hashParams.get('refresh_token');
+  const redirectType = hashParams.get('type');
   const hasSupabaseCredentials =
     Boolean(accessToken) &&
     Boolean(cloudConfig.supabaseUrl) &&
@@ -91,11 +129,7 @@ export async function consumeOAuthRedirectSession(cloudConfig) {
   if (!userResponse.ok) return null;
   const supabaseUser = await userResponse.json();
 
-  window.history.replaceState(
-    null,
-    '',
-    window.location.pathname + window.location.search
-  );
+  cleanAuthUrlParams();
 
   return {
     uid: supabaseUser.id,
@@ -103,10 +137,40 @@ export async function consumeOAuthRedirectSession(cloudConfig) {
     displayName:
       supabaseUser.user_metadata?.full_name || supabaseUser.email.split('@')[0],
     provider: 'supabase',
-    authMethod: 'google',
+    authMethod: resolveRedirectAuthMethod(redirectType),
     token: accessToken,
     refreshToken,
   };
+}
+
+function resolveRedirectAuthMethod(redirectType) {
+  if (redirectType === 'signup') return 'email';
+  return 'google';
+}
+
+function cleanAuthUrlParams() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('email_confirmed');
+  url.searchParams.delete('error');
+  url.searchParams.delete('error_description');
+  url.hash = '';
+  const nextSearch = url.searchParams.toString();
+  const nextPath = buildCleanedUrlPath(url.pathname, nextSearch);
+  window.history.replaceState(null, '', nextPath);
+}
+
+function buildCleanedUrlPath(pathname, searchString) {
+  if (searchString) return `${pathname}?${searchString}`;
+  return pathname;
+}
+
+function stripLeadingHash(rawHash) {
+  if (rawHash && rawHash.startsWith('#')) return rawHash.slice(1);
+  return '';
+}
+
+function buildEmailConfirmationRedirectUrl() {
+  return `${window.location.origin}${window.location.pathname}?email_confirmed=1`;
 }
 
 export function getCloudDriver(providerId) {
@@ -330,14 +394,20 @@ const supabaseDriver = {
   async signUpWithEmail(email, password, cloudConfig) {
     supabaseDriver.assertConfig(cloudConfig);
     const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-    const signupResponse = await fetch(`${baseUrl}/auth/v1/signup`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: cloudConfig.supabaseAnonKey,
-      },
-      body: JSON.stringify({ email, password }),
-    });
+    const emailRedirectUrl = encodeURIComponent(
+      buildEmailConfirmationRedirectUrl()
+    );
+    const signupResponse = await fetch(
+      `${baseUrl}/auth/v1/signup?redirect_to=${emailRedirectUrl}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: cloudConfig.supabaseAnonKey,
+        },
+        body: JSON.stringify({ email, password }),
+      }
+    );
 
     const signupPayload = await signupResponse.json();
     if (!signupResponse.ok) {

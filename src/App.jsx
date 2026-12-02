@@ -21,6 +21,7 @@ import {
   exportSubscriptionsToCsv,
   parseBackupJsonFile,
 } from './services/transferService';
+import { inspectAuthRedirectStatus } from './services/cloudSyncService';
 import { useSubscriptions } from './hooks/useSubscriptions';
 import { useCustomCategories } from './hooks/useCustomCategories';
 import { useUsdRate } from './hooks/useUsdRate';
@@ -48,6 +49,7 @@ const CashflowProjectionCard = lazy(() =>
 const SubscriptionModal = lazy(() => import('./components/SubscriptionModal'));
 const CloudAccountModal = lazy(() => import('./components/CloudAccountModal'));
 const PrivacyPolicyModal = lazy(() => import('./components/PrivacyPolicyModal'));
+const EmailConfirmedModal = lazy(() => import('./components/EmailConfirmedModal'));
 
 /**
  * Top-level view orchestrator for PulseFi.
@@ -142,6 +144,9 @@ export default function App() {
   const [editingSub, setEditingSub] = useState(null);
   const [presetService, setPresetService] = useState(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [emailRedirectStatus, setEmailRedirectStatus] = useState(() =>
+    inspectAuthRedirectStatus()
+  );
   const [cloudModalState, setCloudModalState] = useState({
     isOpen: false,
     tab: 'cloud',
@@ -582,6 +587,20 @@ export default function App() {
           <PrivacyPolicyModal
             isOpen={isPrivacyOpen}
             onClose={() => setIsPrivacyOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {emailRedirectStatus.kind !== 'none' && (
+        <Suspense fallback={null}>
+          <EmailConfirmedModal
+            redirectStatus={emailRedirectStatus}
+            isAuthenticated={Boolean(cloudAuth.session)}
+            onGoToLogin={() => {
+              setEmailRedirectStatus({ kind: 'none' });
+              setCloudModalState({ isOpen: true, tab: 'cloud' });
+            }}
+            onClose={() => setEmailRedirectStatus({ kind: 'none' })}
           />
         </Suspense>
       )}
