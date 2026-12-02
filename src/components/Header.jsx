@@ -13,7 +13,7 @@ import {
   DollarSign,
   RefreshCw,
   Smartphone,
-  Cloud,
+  UserCircle2,
   Bell,
 } from 'lucide-react';
 import { WORKSPACES } from '../domain/constants';
@@ -71,9 +71,10 @@ export function Header({
 
   const activeWorkspaceLabel = resolveWorkspaceLabel(activeWorkspace);
   const workspaceDotClass = resolveWorkspaceDotClass(activeWorkspace);
-  const syncIconClass = resolveSyncIconClass(syncStatus);
-  const cloudButtonTitle = resolveCloudButtonTitle(cloudSession);
-  const cloudButtonLabel = resolveCloudButtonLabel(cloudSession);
+  const syncDotClass = resolveSyncDotClass(syncStatus, cloudSession);
+  const accountButtonTitle = resolveAccountButtonTitle(cloudSession);
+  const accountButtonLabel = resolveAccountButtonLabel(cloudSession);
+  const accountButtonClass = resolveAccountButtonClass(cloudSession);
   const refreshIconClass = resolveRefreshSpinnerClass(isFetchingRate);
 
   const handleManualRateSubmit = (formEvent) => {
@@ -323,14 +324,18 @@ export function Header({
           <button
             type="button"
             onClick={() => onOpenCloudModal('cloud')}
-            aria-label={cloudButtonTitle}
-            title={cloudButtonTitle}
-            className="hidden sm:flex h-8 px-2.5 rounded-lg bg-neutral-900 border border-white/[0.08] hover:bg-neutral-850 hover:border-white/20 active:scale-[0.98] transition-all text-xs font-medium text-neutral-300 hover:text-white items-center gap-1.5"
+            aria-label={accountButtonTitle}
+            title={accountButtonTitle}
+            className={`relative min-h-[38px] sm:h-8 px-2.5 rounded-lg border active:scale-[0.98] transition-all text-xs font-medium flex items-center gap-1.5 ${accountButtonClass}`}
           >
-            <Cloud className={`w-3.5 h-3.5 ${syncIconClass}`} aria-hidden="true" />
-            <span className="hidden md:inline max-w-[90px] truncate">
-              {cloudButtonLabel}
-            </span>
+            <UserCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="max-w-[130px] truncate">{accountButtonLabel}</span>
+            {cloudSession && (
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${syncDotClass}`}
+                aria-hidden="true"
+              />
+            )}
           </button>
 
           {canInstallPwa && (
@@ -387,21 +392,29 @@ function resolveDropdownItemClass(isActive) {
   return 'text-neutral-400 hover:text-white hover:bg-white/[0.04]';
 }
 
-function resolveSyncIconClass(syncStatus) {
-  if (syncStatus === 'synced') return 'text-emerald-400';
-  if (syncStatus === 'syncing') return 'text-amber-400 animate-pulse';
-  if (syncStatus === 'error') return 'text-rose-400';
-  return 'text-neutral-400';
+function resolveSyncDotClass(syncStatus, cloudSession) {
+  if (!cloudSession) return 'bg-neutral-500';
+  if (syncStatus === 'synced') return 'bg-emerald-400';
+  if (syncStatus === 'syncing') return 'bg-amber-400 animate-pulse';
+  if (syncStatus === 'error') return 'bg-rose-400';
+  return 'bg-neutral-500';
 }
 
-function resolveCloudButtonTitle(cloudSession) {
-  if (cloudSession) return `Conectado como ${cloudSession.email}`;
-  return 'Entrar e sincronizar na nuvem';
+function resolveAccountButtonTitle(cloudSession) {
+  if (cloudSession) return `Conta conectada: ${cloudSession.email}`;
+  return 'Entrar ou criar conta para salvar na nuvem';
 }
 
-function resolveCloudButtonLabel(cloudSession) {
+function resolveAccountButtonLabel(cloudSession) {
   if (cloudSession) return cloudSession.displayName;
-  return 'Nuvem';
+  return 'Entrar / Criar conta';
+}
+
+function resolveAccountButtonClass(cloudSession) {
+  if (cloudSession) {
+    return 'bg-neutral-900 border-emerald-500/30 text-neutral-200 hover:bg-neutral-850 hover:border-emerald-400/50 hover:text-white';
+  }
+  return 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25 hover:text-white';
 }
 
 function resolveRefreshSpinnerClass(isFetchingRate) {

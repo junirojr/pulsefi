@@ -44,14 +44,14 @@ describe('domain/subscriptions', () => {
   });
 
   describe('normalizeSubscription (legacy and malformed records)', () => {
-    it('maps legacy fields and defaults unknown categories/workspaces safely', () => {
+    it('maps legacy fields and defaults empty categories/unknown workspaces safely', () => {
       const normalized = normalizeSubscription({
         id: 'legacy_1',
         name: '  Figma  ',
         amount: '15.00',
         currency: 'USD',
         cycle: 'Anual',
-        category: 'UnknownCategory',
+        category: '   ',
         workspace: 'InvalidWorkspace',
         nextBillingDate: '2026-12-20',
       });

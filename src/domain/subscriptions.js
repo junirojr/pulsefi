@@ -123,7 +123,12 @@ export function calculateFinancialMetrics(subscriptions, usdRate, referenceDate 
   };
 }
 
-export function calculateCategoryBreakdown(subscriptions, monthlyTotal, usdRate) {
+export function calculateCategoryBreakdown(
+  subscriptions,
+  monthlyTotal,
+  usdRate,
+  categoryMetaMap = CATEGORY_META
+) {
   const hasNoPositiveSpend = monthlyTotal <= 0 || subscriptions.length === 0;
   if (hasNoPositiveSpend) return [];
 
@@ -135,7 +140,7 @@ export function calculateCategoryBreakdown(subscriptions, monthlyTotal, usdRate)
       name: categoryName,
       value: Number(categoryAmount.toFixed(2)),
       percent: Math.round((categoryAmount / monthlyTotal) * 100),
-      color: (CATEGORY_META[categoryName] || CATEGORY_META['Outros']).color,
+      color: (categoryMetaMap[categoryName] || CATEGORY_META['Outros']).color,
     }));
 }
 
@@ -235,8 +240,10 @@ function resolveNormalizedCycle(cycleValue) {
 }
 
 function resolveNormalizedCategory(categoryValue) {
-  if (CATEGORY_META[categoryValue]) return categoryValue;
-  return 'Outros';
+  if (typeof categoryValue !== 'string') return 'Outros';
+  const trimmed = categoryValue.trim().slice(0, 32);
+  if (!trimmed) return 'Outros';
+  return trimmed;
 }
 
 function resolveNormalizedWorkspace(workspaceValue) {

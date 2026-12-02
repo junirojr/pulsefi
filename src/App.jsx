@@ -22,6 +22,7 @@ import {
   parseBackupJsonFile,
 } from './services/transferService';
 import { useSubscriptions } from './hooks/useSubscriptions';
+import { useCustomCategories } from './hooks/useCustomCategories';
 import { useUsdRate } from './hooks/useUsdRate';
 import { useMonthlyBudget } from './hooks/useMonthlyBudget';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -33,8 +34,10 @@ import { FinancialSummaryCard } from './components/FinancialSummaryCard';
 import { UpcomingBillsCard } from './components/UpcomingBillsCard';
 import { SubscriptionFilters } from './components/SubscriptionFilters';
 import { SubscriptionRow } from './components/SubscriptionRow';
+import { OnboardingGuide } from './components/OnboardingGuide';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Toast } from './components/Toast';
+import { DEFAULT_MONTHLY_BUDGET } from './domain/constants';
 
 const CategoryDistributionCard = lazy(() =>
   import('./components/CategoryDistributionCard')
@@ -60,6 +63,13 @@ export default function App() {
     clearAll,
     replaceAll,
   } = useSubscriptions();
+
+  const {
+    allCategories,
+    categoryMetaMap,
+    addCategory,
+    clearCustomCategories,
+  } = useCustomCategories(subscriptions);
 
   const {
     usdRate,
@@ -96,6 +106,7 @@ export default function App() {
 
   const handleClearLocalSessionState = useCallback(() => {
     clearAll();
+    clearCustomCategories();
     resetRate();
     clearBudget();
     alerts.resetAlertPrefs();
@@ -104,7 +115,14 @@ export default function App() {
     setSearchQuery('');
     setIsModalOpen(false);
     setEditingSub(null);
-  }, [clearAll, resetRate, clearBudget, alerts.resetAlertPrefs]);
+    setPresetService(null);
+  }, [
+    clearAll,
+    clearCustomCategories,
+    resetRate,
+    clearBudget,
+    alerts.resetAlertPrefs,
+  ]);
 
   const cloudAuth = useCloudAuthSync({
     subscriptions,
@@ -122,6 +140,7 @@ export default function App() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSub, setEditingSub] = useState(null);
+  const [presetService, setPresetService] = useState(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [cloudModalState, setCloudModalState] = useState({
     isOpen: false,
@@ -175,9 +194,10 @@ export default function App() {
       calculateCategoryBreakdown(
         workspaceSubscriptions,
         metrics.monthlyTotal,
-        usdRate
+        usdRate,
+        categoryMetaMap
       ),
-    [workspaceSubscriptions, metrics.monthlyTotal, usdRate]
+    [workspaceSubscriptions, metrics.monthlyTotal, usdRate, categoryMetaMap]
   );
 
   const cashflowProjection = useMemo(
@@ -196,11 +216,19 @@ export default function App() {
 
   const handleOpenAddModal = () => {
     setEditingSub(null);
+    setPresetService(null);
+    setIsModalOpen(true);
+  };
+
+  const handleOpenQuickAddService = (servicePreset) => {
+    setEditingSub(null);
+    setPresetService(servicePreset);
     setIsModalOpen(true);
   };
 
   const handleOpenEditModal = (subscription) => {
     setEditingSub(subscription);
+    setPresetService(null);
     setIsModalOpen(true);
   };
 
@@ -208,7 +236,16 @@ export default function App() {
     const saved = saveSubscription(subscriptionDraft, existingId);
     setIsModalOpen(false);
     setEditingSub(null);
+    setPresetService(null);
     showToast(resolveSavedToastMessage(saved.name, existingId));
+  };
+
+  const handleAddCategory = (categoryName, categoryColor) => {
+    const created = addCategory(categoryName, categoryColor);
+    if (created) {
+      showToast(`Categoria "${created.label}" criada.`);
+    }
+    return created;
   };
 
   const handleMarkAsPaid = (subscription) => {
@@ -413,6 +450,19 @@ export default function App() {
               Projeção anual e gerenciamento de assinaturas
             </h2>
 
+            {subscriptions.length === 0 && (
+              <OnboardingGuide
+                isAuthenticated={Boolean(cloudAuth.session)}
+                hasBudget={Boolean(monthlyBudget && monthlyBudget > 0)}
+                onOpenAddModal={handleOpenAddModal}
+                onQuickAddService={handleOpenQuickAddService}
+                onOpenAccountModal={() =>
+                  setCloudModalState({ isOpen: true, tab: 'cloud' })
+                }
+                onSetQuickBudget={() => handleUpdateBudget(DEFAULT_MONTHLY_BUDGET)}
+              />
+            )}
+
             <Suspense
               fallback={
                 <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
@@ -430,6 +480,7 @@ export default function App() {
               onSearchChange={setSearchQuery}
               activeCategory={activeCategory}
               onCategoryChange={setActiveCategory}
+              categories={allCategories}
               visibleCount={filteredSubscriptions.length}
             />
 
@@ -440,6 +491,7 @@ export default function App() {
                     key={subscription.id}
                     subscription={subscription}
                     usdRate={usdRate}
+                    categoryMetaMap={categoryMetaMap}
                     onMarkAsPaid={handleMarkAsPaid}
                     onEdit={handleOpenEditModal}
                     onDelete={handleDelete}
@@ -448,7 +500,7 @@ export default function App() {
               </ul>
             )}
 
-            {!hasVisibleSubscriptions && (
+            {!hasVisibleSubscriptions && subscriptions.length > 0 && (
               <div className="text-center py-12 px-4 bg-neutral-900/40 rounded-xl border border-dashed border-white/10">
                 <div className="w-10 h-10 mx-auto rounded-lg bg-neutral-800/80 flex items-center justify-center text-neutral-400 mb-3">
                   <SearchX className="w-5 h-5" aria-hidden="true" />
@@ -495,9 +547,15 @@ export default function App() {
           <SubscriptionModal
             isOpen={isModalOpen}
             editingSub={editingSub}
+            initialPreset={presetService}
             defaultWorkspace={activeWorkspace}
             usdRate={usdRate}
-            onClose={() => setIsModalOpen(false)}
+            categories={allCategories}
+            onAddCategory={handleAddCategory}
+            onClose={() => {
+              setIsModalOpen(false);
+              setPresetService(null);
+            }}
             onSave={handleSave}
           />
         </Suspense>

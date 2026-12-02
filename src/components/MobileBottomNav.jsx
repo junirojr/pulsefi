@@ -4,14 +4,14 @@ import {
   LayoutDashboard,
   CreditCard,
   BarChart3,
-  Cloud,
+  UserCircle2,
 } from 'lucide-react';
 
 const NAVIGATION_TABS = [
   { id: 'overview', label: 'Geral', Icon: LayoutDashboard },
   { id: 'plans', label: 'Planos', Icon: CreditCard },
   { id: 'analytics', label: 'Análise', Icon: BarChart3 },
-  { id: 'cloud', label: 'Nuvem', Icon: Cloud },
+  { id: 'cloud', label: 'Conta', Icon: UserCircle2 },
 ];
 
 /**

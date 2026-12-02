@@ -11,6 +11,7 @@ export function SubscriptionFilters({
   onSearchChange,
   activeCategory,
   onCategoryChange,
+  categories = CATEGORIES,
   visibleCount,
 }) {
   const itemNoun = resolveVisibleItemNoun(visibleCount);
@@ -71,7 +72,7 @@ export function SubscriptionFilters({
         >
           Todos
         </button>
-        {CATEGORIES.map((categoryOption) => {
+        {categories.map((categoryOption) => {
           const isSelected = activeCategory === categoryOption.id;
           const pillClass = resolveCategoryPillClass(isSelected);
 

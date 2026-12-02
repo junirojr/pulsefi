@@ -9,6 +9,7 @@
 
 export const STORAGE_KEYS = {
   SUBSCRIPTIONS: 'subtrack_subscriptions_v2',
+  CUSTOM_CATEGORIES: 'pulsefi_custom_categories_v1',
   USD_RATE: 'pulsefi_usd_rate_v1',
   MONTHLY_BUDGET: 'pulsefi_monthly_budget_v1',
   AUTH_SESSION: 'pulsefi_auth_session_v1',
@@ -16,6 +17,17 @@ export const STORAGE_KEYS = {
   ALERT_PREFS: 'pulsefi_alert_prefs_v1',
   LAST_NOTIFIED: 'pulsefi_last_notified_v1',
 };
+
+export const CUSTOM_CATEGORY_COLORS = [
+  '#06b6d4',
+  '#ec4899',
+  '#f97316',
+  '#84cc16',
+  '#14b8a6',
+  '#a855f7',
+  '#eab308',
+  '#38bdf8',
+];
 
 export const DEFAULT_USD_RATE = 5.80;
 export const DEFAULT_MONTHLY_BUDGET = 400.00;

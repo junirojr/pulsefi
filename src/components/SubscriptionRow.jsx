@@ -11,13 +11,16 @@ import { CategoryIcon } from './CategoryIcon';
 export function SubscriptionRow({
   subscription,
   usdRate,
+  categoryMetaMap = CATEGORY_META,
   onMarkAsPaid,
   onEdit,
   onDelete,
 }) {
   const daysUntil = getDaysUntil(subscription.dueDate);
   const categoryMeta =
-    CATEGORY_META[subscription.category] || CATEGORY_META['Outros'];
+    categoryMetaMap[subscription.category] ||
+    CATEGORY_META[subscription.category] ||
+    CATEGORY_META['Outros'];
   const monthlyBrlEquivalent = getMonthlyEquivalentBRL(subscription, usdRate);
   const showMonthlyEquivalent =
     subscription.currency === 'USD' || subscription.cycle === 'annual';
@@ -44,7 +47,11 @@ export function SubscriptionRow({
               className="w-10 h-10 sm:w-9 sm:h-9 rounded-lg bg-neutral-800/80 border border-white/5 flex items-center justify-center flex-shrink-0"
               style={{ color: categoryMeta.color }}
             >
-              <CategoryIcon category={subscription.category} className="w-4 h-4" />
+              <CategoryIcon
+                category={subscription.category}
+                categoryMetaMap={categoryMetaMap}
+                className="w-4 h-4"
+              />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">

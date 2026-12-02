@@ -1,29 +1,51 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
-import { CATEGORIES, CURRENCIES, DEFAULT_PAYMENT_METHOD } from '../domain/constants';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { X, Plus, Sparkles, Check } from 'lucide-react';
+import {
+  CATEGORIES,
+  CURRENCIES,
+  CUSTOM_CATEGORY_COLORS,
+  DEFAULT_PAYMENT_METHOD,
+} from '../domain/constants';
 import { formatCurrency, formatRateBR } from '../domain/formatters';
 import { getOffsetDate } from '../domain/subscriptions';
+import { searchServiceCatalog } from '../domain/serviceCatalog';
 
 /**
  * Accessible dialog / mobile bottom sheet for creating or editing a subscription.
+ * Includes popular-service autocomplete pre-filling and inline custom category creation.
  */
 export function SubscriptionModal({
   isOpen,
   editingSub,
+  initialPreset = null,
   defaultWorkspace,
   usdRate,
+  categories = CATEGORIES,
+  onAddCategory,
   onClose,
   onSave,
 }) {
   const [formData, setFormData] = useState(() =>
-    buildInitialForm(editingSub, defaultWorkspace)
+    buildInitialForm(editingSub, initialPreset, defaultWorkspace)
   );
+  const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
+  const [didAutoFill, setDidAutoFill] = useState(Boolean(initialPreset));
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryColor, setNewCategoryColor] = useState(CUSTOM_CATEGORY_COLORS[0]);
+
   const nameInputRef = useRef(null);
+  const autocompleteBoxRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen) return undefined;
 
-    setFormData(buildInitialForm(editingSub, defaultWorkspace));
+    setFormData(buildInitialForm(editingSub, initialPreset, defaultWorkspace));
+    setDidAutoFill(Boolean(initialPreset));
+    setIsSuggestionsOpen(false);
+    setIsCreatingCategory(false);
+    setNewCategoryName('');
+
     if (!editingSub) {
       setTimeout(() => nameInputRef.current?.focus(), 80);
     }
@@ -33,12 +55,61 @@ export function SubscriptionModal({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, editingSub, defaultWorkspace, onClose]);
+  }, [isOpen, editingSub, initialPreset, defaultWorkspace, onClose]);
+
+  useEffect(() => {
+    if (!isSuggestionsOpen) return undefined;
+
+    const handlePointerDown = (pointerEvent) => {
+      const clickedInside = autocompleteBoxRef.current?.contains(
+        pointerEvent.target
+      );
+      if (!clickedInside) setIsSuggestionsOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [isSuggestionsOpen]);
+
+  const catalogMatches = useMemo(
+    () => searchServiceCatalog(formData.name, 6),
+    [formData.name]
+  );
 
   if (!isOpen) return null;
 
   const updateField = (fieldName, fieldValue) => {
     setFormData((previous) => ({ ...previous, [fieldName]: fieldValue }));
+  };
+
+  const handleNameChange = (nextName) => {
+    updateField('name', nextName);
+    setDidAutoFill(false);
+    setIsSuggestionsOpen(Boolean(nextName.trim()));
+  };
+
+  const handleSelectCatalogService = (service) => {
+    setFormData((previous) => ({
+      ...previous,
+      name: service.name,
+      price: String(service.price),
+      currency: service.currency,
+      cycle: service.cycle,
+      category: service.category,
+    }));
+    setDidAutoFill(true);
+    setIsSuggestionsOpen(false);
+  };
+
+  const handleCreateCategory = () => {
+    const trimmed = newCategoryName.trim();
+    if (!trimmed || !onAddCategory) return;
+
+    const created = onAddCategory(trimmed, newCategoryColor);
+    if (created) {
+      updateField('category', created.id);
+    }
+    setNewCategoryName('');
+    setIsCreatingCategory(false);
   };
 
   const handleSubmit = (formEvent) => {
@@ -67,6 +138,8 @@ export function SubscriptionModal({
   const currencyPrefix = resolveCurrencyPrefix(formData.currency);
   const showUsdPreview =
     formData.currency === 'USD' && Number(formData.price) > 0;
+  const showSuggestionsDropdown =
+    isSuggestionsOpen && catalogMatches.length > 0;
 
   return (
     <div
@@ -92,7 +165,7 @@ export function SubscriptionModal({
               </h2>
             </div>
             <p className="text-[11px] text-neutral-400 mt-0.5">
-              Cadastre o serviço, moeda, workspace e ciclo de cobrança
+              Digite o nome do serviço para preencher automaticamente ou cadastre manualmente
             </p>
           </div>
           <button
@@ -106,7 +179,7 @@ export function SubscriptionModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5 mt-4">
-          <div>
+          <div ref={autocompleteBoxRef} className="relative">
             <label
               htmlFor="sub-form-name"
               className="block text-[11px] font-medium text-neutral-300 mb-1"
@@ -119,13 +192,60 @@ export function SubscriptionModal({
               type="text"
               required
               maxLength={80}
+              autoComplete="off"
+              role="combobox"
+              aria-expanded={showSuggestionsDropdown}
+              aria-controls="service-autocomplete-list"
+              aria-autocomplete="list"
               value={formData.name}
-              onChange={(changeEvent) =>
-                updateField('name', changeEvent.target.value)
-              }
-              placeholder="ex: Spotify, GitHub Copilot, Figma..."
+              onFocus={() => {
+                if (formData.name.trim()) setIsSuggestionsOpen(true);
+              }}
+              onChange={(changeEvent) => handleNameChange(changeEvent.target.value)}
+              placeholder="ex: Netflix, Spotify, ChatGPT, SmartFit..."
               className="w-full min-h-[42px] sm:min-h-0 bg-neutral-950 border border-white/[0.1] rounded-lg py-2 px-3 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/40 transition-colors"
             />
+
+            {showSuggestionsDropdown && (
+              <ul
+                id="service-autocomplete-list"
+                role="listbox"
+                aria-label="Sugestões de serviços populares"
+                className="absolute left-0 right-0 mt-1 bg-neutral-950 border border-white/15 rounded-lg shadow-2xl py-1 z-30 max-h-52 overflow-y-auto"
+              >
+                {catalogMatches.map((service) => (
+                  <li key={service.name} role="option" aria-selected={false}>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCatalogService(service)}
+                      className="w-full px-3 py-2 text-left hover:bg-white/[0.06] flex items-center justify-between gap-2 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-white truncate">
+                          {service.name}
+                        </p>
+                        <p className="text-[10px] text-neutral-500">
+                          {service.category}
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-mono text-emerald-400 shrink-0">
+                        {formatCurrency(service.price, service.currency)}
+                        {resolveCycleSuffix(service.cycle)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {didAutoFill && (
+              <p className="mt-1.5 text-[10px] text-emerald-400 flex items-center gap-1">
+                <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>
+                  Dados sugeridos preenchidos — ajuste valor ou ciclo se seu plano for diferente.
+                </span>
+              </p>
+            )}
           </div>
 
           <fieldset className="grid grid-cols-12 gap-2.5">
@@ -236,12 +356,24 @@ export function SubscriptionModal({
             </div>
 
             <div>
-              <label
-                htmlFor="sub-form-category"
-                className="block text-[11px] font-medium text-neutral-300 mb-1"
-              >
-                Categoria
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label
+                  htmlFor="sub-form-category"
+                  className="block text-[11px] font-medium text-neutral-300"
+                >
+                  Categoria
+                </label>
+                {onAddCategory && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCreatingCategory((previous) => !previous)}
+                    className="text-[10px] font-medium text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-0.5 transition-colors"
+                  >
+                    <Plus className="w-3 h-3" aria-hidden="true" />
+                    Nova
+                  </button>
+                )}
+              </div>
               <select
                 id="sub-form-category"
                 value={formData.category}
@@ -250,7 +382,7 @@ export function SubscriptionModal({
                 }
                 className="w-full min-h-[42px] sm:min-h-0 bg-neutral-950 border border-white/[0.1] rounded-lg py-2 px-3 text-xs text-white focus:outline-none focus:border-white/40 transition-colors"
               >
-                {CATEGORIES.map((categoryOption) => (
+                {categories.map((categoryOption) => (
                   <option key={categoryOption.id} value={categoryOption.id}>
                     {categoryOption.label}
                   </option>
@@ -258,6 +390,70 @@ export function SubscriptionModal({
               </select>
             </div>
           </fieldset>
+
+          {isCreatingCategory && (
+            <div className="p-3 rounded-lg bg-neutral-950 border border-emerald-500/25 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="new-category-name-input"
+                  className="text-[11px] font-medium text-emerald-300"
+                >
+                  Criar nova categoria
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setIsCreatingCategory(false)}
+                  className="text-[10px] text-neutral-500 hover:text-neutral-300"
+                >
+                  Cancelar
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  id="new-category-name-input"
+                  type="text"
+                  maxLength={32}
+                  value={newCategoryName}
+                  onChange={(changeEvent) => setNewCategoryName(changeEvent.target.value)}
+                  onKeyDown={(keyEvent) => {
+                    if (keyEvent.key === 'Enter') {
+                      keyEvent.preventDefault();
+                      handleCreateCategory();
+                    }
+                  }}
+                  placeholder="Ex: Jogos, Casa, Pet, Seguros..."
+                  className="flex-1 bg-neutral-900 border border-white/10 rounded-lg py-1.5 px-2.5 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-emerald-400/50"
+                />
+                <button
+                  type="button"
+                  onClick={handleCreateCategory}
+                  disabled={!newCategoryName.trim()}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-neutral-950 font-semibold text-xs inline-flex items-center gap-1 transition-colors"
+                >
+                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                  Criar
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-neutral-500 mr-1">Cor:</span>
+                {CUSTOM_CATEGORY_COLORS.slice(0, 6).map((colorHex) => {
+                  const isSelected = newCategoryColor === colorHex;
+                  const ringClass = resolveColorSwatchRing(isSelected);
+                  return (
+                    <button
+                      key={colorHex}
+                      type="button"
+                      aria-label={`Selecionar cor ${colorHex}`}
+                      aria-pressed={isSelected}
+                      onClick={() => setNewCategoryColor(colorHex)}
+                      className={`w-5 h-5 rounded-full transition-transform ${ringClass}`}
+                      style={{ backgroundColor: colorHex }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <legend className="sr-only">Vencimento e pagamento</legend>
@@ -324,7 +520,7 @@ export function SubscriptionModal({
 
 export default SubscriptionModal;
 
-function buildInitialForm(editingSub, defaultWorkspace) {
+function buildInitialForm(editingSub, initialPreset, defaultWorkspace) {
   if (editingSub) {
     return {
       name: editingSub.name,
@@ -335,6 +531,19 @@ function buildInitialForm(editingSub, defaultWorkspace) {
       workspace: editingSub.workspace || 'Pessoal',
       dueDate: editingSub.dueDate,
       cardMeta: editingSub.cardMeta || DEFAULT_PAYMENT_METHOD,
+    };
+  }
+
+  if (initialPreset) {
+    return {
+      name: initialPreset.name,
+      price: String(initialPreset.price),
+      currency: initialPreset.currency || 'BRL',
+      cycle: initialPreset.cycle || 'monthly',
+      category: initialPreset.category || 'Streaming',
+      workspace: resolveDefaultWorkspace(defaultWorkspace),
+      dueDate: getOffsetDate(15),
+      cardMeta: DEFAULT_PAYMENT_METHOD,
     };
   }
 
@@ -363,4 +572,14 @@ function resolveModalTitle(editingSub) {
 function resolveCurrencyPrefix(currencyCode) {
   if (currencyCode === 'USD') return 'US$';
   return 'R$';
+}
+
+function resolveCycleSuffix(cycle) {
+  if (cycle === 'annual') return '/ano';
+  return '/mês';
+}
+
+function resolveColorSwatchRing(isSelected) {
+  if (isSelected) return 'ring-2 ring-white scale-110';
+  return 'opacity-75 hover:opacity-100';
 }
