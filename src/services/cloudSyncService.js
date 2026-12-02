@@ -157,6 +157,11 @@ const localSandboxDriver = {
   async pullState(session) {
     return readStorageJSON(`${LOCAL_CLOUD_MIRROR_PREFIX}${session.uid}`, null);
   },
+
+  async deleteAccountData(session) {
+    removeStorageKey(`${LOCAL_CLOUD_MIRROR_PREFIX}${session.uid}`);
+    return { deletedAuthAccount: true };
+  },
 };
 
 const firebaseDriver = {
@@ -260,6 +265,33 @@ const firebaseDriver = {
       monthlyBudget: fromFirestoreValue(fields.monthlyBudget),
       updatedAt: fromFirestoreValue(fields.updatedAt),
     };
+  },
+
+  async deleteAccountData(session, cloudConfig) {
+    firebaseDriver.assertConfig(cloudConfig);
+    const activeSession = await refreshFirebaseTokenIfPresent(session, cloudConfig);
+    const documentUrl = buildFirestoreStateUrl(
+      cloudConfig.firebaseProjectId,
+      activeSession.uid
+    );
+
+    await fetch(documentUrl, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${activeSession.token}` },
+    });
+
+    const deleteAccountResponse = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${encodeURIComponent(
+        cloudConfig.firebaseApiKey
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: activeSession.token }),
+      }
+    );
+
+    return { deletedAuthAccount: deleteAccountResponse.ok };
   },
 };
 
@@ -393,6 +425,37 @@ const supabaseDriver = {
       monthlyBudget: stateRow.monthly_budget,
       updatedAt: stateRow.updated_at,
     };
+  },
+
+  async deleteAccountData(session, cloudConfig) {
+    supabaseDriver.assertConfig(cloudConfig);
+    const deleteStatePath = `/rest/v1/pulsefi_states?user_id=eq.${encodeURIComponent(
+      session.uid
+    )}`;
+
+    const deleteStateResponse = await executeSupabaseAuthedFetch(
+      session,
+      cloudConfig,
+      deleteStatePath,
+      { method: 'DELETE' }
+    );
+
+    if (!deleteStateResponse.ok) {
+      throw new Error('Erro ao excluir seus dados na nuvem.');
+    }
+
+    const rpcResponse = await executeSupabaseAuthedFetch(
+      session,
+      cloudConfig,
+      '/rest/v1/rpc/delete_own_account',
+      {
+        method: 'POST',
+        extraHeaders: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      }
+    );
+
+    return { deletedAuthAccount: rpcResponse.ok };
   },
 };
 

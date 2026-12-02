@@ -201,6 +201,19 @@ export function useCloudAuthSync({
     }
   }, [session, subscriptions, usdRate, monthlyBudget, cloudConfig]);
 
+  const deleteAccountAndData = useCallback(async () => {
+    if (!session) return { deletedAuthAccount: false };
+    setIsAuthLoading(true);
+    try {
+      const driver = getCloudDriver(session.provider);
+      const deletionResult = await driver.deleteAccountData(session, cloudConfig);
+      signOut();
+      return deletionResult;
+    } finally {
+      setIsAuthLoading(false);
+    }
+  }, [session, cloudConfig, signOut]);
+
   return {
     cloudConfig,
     updateCloudConfig,
@@ -212,6 +225,7 @@ export function useCloudAuthSync({
     signInWithGoogle,
     signOut,
     syncNow,
+    deleteAccountAndData,
   };
 }
 
