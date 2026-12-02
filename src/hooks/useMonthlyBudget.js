@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { DEFAULT_MONTHLY_BUDGET, STORAGE_KEYS } from '../domain/constants';
+import { STORAGE_KEYS } from '../domain/constants';
 
 /**
- * Manages monthly spending budget threshold (BRL) with optional disable (`null`).
+ * Manages monthly spending budget threshold (BRL).
+ * Starts unset (`null`) until configured by the user.
  */
 export function useMonthlyBudget() {
   const [monthlyBudget, setMonthlyBudget] = useState(loadInitialBudget);
@@ -23,32 +24,31 @@ export function useMonthlyBudget() {
     return roundedBudget;
   }, []);
 
-  const resetBudget = useCallback(() => {
-    setMonthlyBudget(DEFAULT_MONTHLY_BUDGET);
+  const clearBudget = useCallback(() => {
+    setMonthlyBudget(null);
   }, []);
 
   return {
     monthlyBudget,
     updateBudget,
-    resetBudget,
+    clearBudget,
   };
 }
 
 function loadInitialBudget() {
   try {
     const storedRaw = localStorage.getItem(STORAGE_KEYS.MONTHLY_BUDGET);
-    if (storedRaw === null) return DEFAULT_MONTHLY_BUDGET;
-
-    const isExplicitlyCleared = storedRaw === 'none' || storedRaw === '0';
-    if (isExplicitlyCleared) return null;
+    if (storedRaw === null || storedRaw === 'none' || storedRaw === '0') {
+      return null;
+    }
 
     const parsedBudget = parseFloat(storedRaw);
     const isPositiveNumber = !isNaN(parsedBudget) && parsedBudget > 0;
     if (isPositiveNumber) return parsedBudget;
 
-    return DEFAULT_MONTHLY_BUDGET;
+    return null;
   } catch {
-    return DEFAULT_MONTHLY_BUDGET;
+    return null;
   }
 }
 

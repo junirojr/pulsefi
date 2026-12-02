@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { STORAGE_KEYS } from '../domain/constants';
-import { getDefaultSubscriptions } from '../domain/mockData';
 import { advanceBillingDate, normalizeSubscription } from '../domain/subscriptions';
 import { readStorageJSON, writeStorageJSON } from '../services/storageService';
 
 /**
  * Manages subscription CRUD operations, Undo restoration, and localStorage persistence.
+ * Starts clean (empty list) on first visit.
  */
 export function useSubscriptions() {
   const [subscriptions, setSubscriptions] = useState(loadInitialSubscriptions);
@@ -53,10 +53,8 @@ export function useSubscriptions() {
     return nextDueDate;
   }, []);
 
-  const resetToDemo = useCallback(() => {
-    const defaults = getDefaultSubscriptions();
-    setSubscriptions(defaults);
-    return defaults;
+  const clearAll = useCallback(() => {
+    setSubscriptions([]);
   }, []);
 
   const replaceAll = useCallback((nextSubscriptions) => {
@@ -69,23 +67,17 @@ export function useSubscriptions() {
     deleteSubscription,
     restoreSubscription,
     markAsPaid,
-    resetToDemo,
+    clearAll,
     replaceAll,
   };
 }
 
 function loadInitialSubscriptions() {
   const savedSubscriptions = readStorageJSON(STORAGE_KEYS.SUBSCRIPTIONS, null);
-  const hasSavedItems =
-    Array.isArray(savedSubscriptions) && savedSubscriptions.length > 0;
-
-  if (hasSavedItems) {
+  if (Array.isArray(savedSubscriptions)) {
     return savedSubscriptions.map(normalizeSubscription);
   }
-
-  const defaults = getDefaultSubscriptions();
-  writeStorageJSON(STORAGE_KEYS.SUBSCRIPTIONS, defaults);
-  return defaults;
+  return [];
 }
 
 function upsertSubscriptionInList(previousList, normalized, existingId) {

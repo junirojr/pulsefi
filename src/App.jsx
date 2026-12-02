@@ -7,7 +7,7 @@ import React, {
   Suspense,
   lazy,
 } from 'react';
-import { ShieldCheck, SearchX } from 'lucide-react';
+import { ShieldCheck, SearchX, Plus } from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
   calculateCategoryBreakdown,
@@ -33,7 +33,6 @@ import { FinancialSummaryCard } from './components/FinancialSummaryCard';
 import { UpcomingBillsCard } from './components/UpcomingBillsCard';
 import { SubscriptionFilters } from './components/SubscriptionFilters';
 import { SubscriptionRow } from './components/SubscriptionRow';
-import { ConfirmResetModal } from './components/ConfirmResetModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Toast } from './components/Toast';
 
@@ -57,7 +56,7 @@ export default function App() {
     deleteSubscription,
     restoreSubscription,
     markAsPaid,
-    resetToDemo,
+    clearAll,
     replaceAll,
   } = useSubscriptions();
 
@@ -69,7 +68,7 @@ export default function App() {
     resetRate,
   } = useUsdRate();
 
-  const { monthlyBudget, updateBudget, resetBudget } = useMonthlyBudget();
+  const { monthlyBudget, updateBudget, clearBudget } = useMonthlyBudget();
   const { canInstall: canInstallPwa, promptInstall } = usePwaInstall();
   const { toast, showToast, dismissToast } = useToast();
   const alerts = useAlerts(subscriptions, usdRate);
@@ -95,16 +94,16 @@ export default function App() {
   );
 
   const handleClearLocalSessionState = useCallback(() => {
-    resetToDemo();
+    clearAll();
     resetRate();
-    resetBudget();
+    clearBudget();
     alerts.resetAlertPrefs();
     setActiveWorkspace('ALL');
     setActiveCategory('ALL');
     setSearchQuery('');
     setIsModalOpen(false);
     setEditingSub(null);
-  }, [resetToDemo, resetRate, resetBudget, alerts.resetAlertPrefs]);
+  }, [clearAll, resetRate, clearBudget, alerts.resetAlertPrefs]);
 
   const cloudAuth = useCloudAuthSync({
     subscriptions,
@@ -122,7 +121,6 @@ export default function App() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSub, setEditingSub] = useState(null);
-  const [isConfirmResetOpen, setIsConfirmResetOpen] = useState(false);
   const [cloudModalState, setCloudModalState] = useState({
     isOpen: false,
     tab: 'cloud',
@@ -228,17 +226,6 @@ export default function App() {
         showToast(`"${subscription.name}" restaurada!`);
       },
     });
-  };
-
-  const handleConfirmResetDemo = () => {
-    resetToDemo();
-    resetRate();
-    resetBudget();
-    setActiveWorkspace('ALL');
-    setActiveCategory('ALL');
-    setSearchQuery('');
-    setIsConfirmResetOpen(false);
-    showToast('Dados de demonstração restaurados.');
   };
 
   const handleUpdateBudget = (nextBudget) => {
@@ -352,7 +339,6 @@ export default function App() {
         onExportCsv={handleExportCsv}
         onExportJson={handleExportJson}
         onTriggerImportJson={() => fileImportInputRef.current?.click()}
-        onRequestResetDemo={() => setIsConfirmResetOpen(true)}
         onOpenAddModal={handleOpenAddModal}
         canInstallPwa={canInstallPwa}
         onInstallPwa={handleInstallPwa}
@@ -459,12 +445,12 @@ export default function App() {
                   <SearchX className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <h3 className="text-xs font-semibold text-neutral-200">
-                  Nenhuma assinatura encontrada
+                  {resolveEmptyStateTitle(subscriptions.length)}
                 </h3>
                 <p className="text-[11px] text-neutral-500 mt-1 max-w-xs mx-auto">
-                  Nenhum resultado corresponde aos filtros ou workspace selecionado.
+                  {resolveEmptyStateDescription(subscriptions.length)}
                 </p>
-                <div className="mt-3 flex items-center justify-center gap-3">
+                <div className="mt-4 flex items-center justify-center gap-3">
                   {activeWorkspace !== 'ALL' && (
                     <button
                       type="button"
@@ -476,10 +462,11 @@ export default function App() {
                   )}
                   <button
                     type="button"
-                    onClick={() => setIsConfirmResetOpen(true)}
-                    className="min-h-[36px] text-xs text-neutral-300 hover:text-white underline font-medium"
+                    onClick={handleOpenAddModal}
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-neutral-200 text-neutral-950 font-medium text-xs inline-flex items-center gap-1.5 transition-colors"
                   >
-                    Recarregar demo
+                    <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                    Nova Assinatura
                   </button>
                 </div>
               </div>
@@ -522,12 +509,6 @@ export default function App() {
         </Suspense>
       )}
 
-      <ConfirmResetModal
-        isOpen={isConfirmResetOpen}
-        onCancel={() => setIsConfirmResetOpen(false)}
-        onConfirm={handleConfirmResetDemo}
-      />
-
       <Toast toast={toast} onDismiss={dismissToast} />
     </div>
   );
@@ -548,4 +529,16 @@ function resolveSavedToastMessage(serviceName, existingId) {
 function resolveBudgetSavedToastMessage(savedBudget) {
   if (savedBudget) return `Meta mensal definida: ${formatCurrency(savedBudget)}`;
   return 'Meta de orçamento removida.';
+}
+
+function resolveEmptyStateTitle(totalCount) {
+  if (totalCount === 0) return 'Nenhuma assinatura cadastrada ainda';
+  return 'Nenhuma assinatura encontrada';
+}
+
+function resolveEmptyStateDescription(totalCount) {
+  if (totalCount === 0) {
+    return 'Comece adicionando sua primeira assinatura para acompanhar gastos e vencimentos.';
+  }
+  return 'Nenhum resultado corresponde aos filtros ou workspace selecionado.';
 }
