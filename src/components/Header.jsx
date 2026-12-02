@@ -13,6 +13,7 @@ import {
   FileJson,
   DollarSign,
   RefreshCw,
+  Smartphone,
 } from 'lucide-react';
 import { WORKSPACES } from '../domain/constants';
 import { formatRateBR } from '../domain/formatters';
@@ -39,6 +40,8 @@ export function Header({
   onTriggerImportJson,
   onResetDemo,
   onOpenAddModal,
+  canInstallPwa,
+  onInstallPwa,
 }) {
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
   const [isBackupMenuOpen, setIsBackupMenuOpen] = useState(false);
@@ -279,6 +282,17 @@ export function Header({
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
+
+          {canInstallPwa && (
+            <button
+              onClick={onInstallPwa}
+              title="Instalar PulseFi como aplicativo"
+              className="h-8 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 hover:bg-emerald-500/25 active:scale-[0.98] transition-all text-xs font-medium text-emerald-300 flex items-center gap-1.5"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Instalar App</span>
+            </button>
+          )}
 
           <button
             onClick={onOpenAddModal}
