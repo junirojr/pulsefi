@@ -695,7 +695,7 @@ function AlertsTab({
                 htmlFor="alert-webhook-secret"
                 className="block text-[10px] text-neutral-400 mb-1"
               >
-                Chave Secreta (`X-PulseFi-Secret`)
+                Chave Secreta (X-PulseFi-Secret)
               </label>
               <input
                 id="alert-webhook-secret"

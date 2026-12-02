@@ -21,7 +21,7 @@ const NAVIGATION_TABS = [
 export function MobileBottomNav({ activeTab, onNavigate, onOpenAddModal }) {
   return (
     <>
-      <div className="fixed bottom-20 right-4 z-40 lg:hidden">
+      <div className="fixed bottom-20 right-4 z-40 sm:hidden">
         <button
           type="button"
           onClick={onOpenAddModal}
