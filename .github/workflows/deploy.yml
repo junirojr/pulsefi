@@ -36,6 +36,12 @@ jobs:
         run: npm test
 
       - name: Build
+        env:
+          VITE_CLOUD_PROVIDER: ${{ vars.VITE_CLOUD_PROVIDER || secrets.VITE_CLOUD_PROVIDER || 'local' }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY || secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID || secrets.VITE_FIREBASE_PROJECT_ID }}
         run: npm run build
 
       - name: Setup Pages
