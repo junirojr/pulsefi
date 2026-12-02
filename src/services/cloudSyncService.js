@@ -7,6 +7,21 @@ import {
 
 const LOCAL_CLOUD_MIRROR_PREFIX = 'pulsefi_cloud_sandbox_';
 
+export function isManagedCloudBuild() {
+  const provider = import.meta.env.VITE_CLOUD_PROVIDER || 'local';
+  const hasSupabaseEnv =
+    provider === 'supabase' &&
+    Boolean(import.meta.env.VITE_SUPABASE_URL) &&
+    Boolean(import.meta.env.VITE_SUPABASE_ANON_KEY);
+  if (hasSupabaseEnv) return true;
+
+  const hasFirebaseEnv =
+    provider === 'firebase' &&
+    Boolean(import.meta.env.VITE_FIREBASE_API_KEY) &&
+    Boolean(import.meta.env.VITE_FIREBASE_PROJECT_ID);
+  return hasFirebaseEnv;
+}
+
 export function getInitialCloudConfig() {
   const envDefaults = {
     provider: import.meta.env.VITE_CLOUD_PROVIDER || 'local',
@@ -15,6 +30,8 @@ export function getInitialCloudConfig() {
     supabaseUrl: import.meta.env.VITE_SUPABASE_URL || '',
     supabaseAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
   };
+
+  if (isManagedCloudBuild()) return envDefaults;
 
   const savedConfig = readStorageJSON(STORAGE_KEYS.CLOUD_CONFIG, null);
   if (!savedConfig) return envDefaults;
