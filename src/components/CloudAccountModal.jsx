@@ -13,6 +13,7 @@ import {
   Send,
 } from 'lucide-react';
 import { CLOUD_PROVIDERS } from '../domain/constants';
+import { isManagedCloudBuild } from '../services/cloudSyncService';
 
 /**
  * Accessible dialog for Hybrid Cloud Sync (Local Sandbox, Firebase, Supabase)
@@ -203,6 +204,7 @@ function CloudTab({
   const selectedProvider =
     CLOUD_PROVIDERS.find((provider) => provider.id === cloudConfig.provider) ||
     CLOUD_PROVIDERS[0];
+  const showDeveloperConfigPanel = !isManagedCloudBuild();
   const toggleKeysLabel = resolveToggleKeysLabel(showProviderKeys);
   const syncStatusText = resolveSyncStatusText(syncStatus);
   const submitButtonLabel = resolveAuthSubmitLabel(isAuthLoading, authMode);
@@ -210,7 +212,8 @@ function CloudTab({
 
   return (
     <div className="space-y-4">
-      <div className="bg-neutral-950/80 border border-white/[0.07] rounded-xl p-3 space-y-2.5">
+      {showDeveloperConfigPanel && (
+        <div className="bg-neutral-950/80 border border-white/[0.07] rounded-xl p-3 space-y-2.5">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-semibold text-neutral-300">
             Provedor de Nuvem (Plugável)
@@ -354,6 +357,7 @@ function CloudTab({
           </div>
         )}
       </div>
+      )}
 
       {errorMessage && (
         <div
