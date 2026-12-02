@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { ShieldCheck, SearchX } from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
   calculateCategoryBreakdown,
   calculateFinancialMetrics,
   filterAndSortSubscriptions,
+  normalizeSubscription,
 } from './domain/subscriptions';
 import { formatCurrency, formatRateBR, formatShortDate } from './domain/formatters';
 import {
@@ -16,6 +17,8 @@ import { useSubscriptions } from './hooks/useSubscriptions';
 import { useUsdRate } from './hooks/useUsdRate';
 import { useMonthlyBudget } from './hooks/useMonthlyBudget';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { useCloudAuthSync } from './hooks/useCloudAuthSync';
+import { useAlerts } from './hooks/useAlerts';
 import { useToast } from './hooks/useToast';
 import { Header } from './components/Header';
 import { FinancialSummaryCard } from './components/FinancialSummaryCard';
@@ -25,6 +28,7 @@ import { CashflowProjectionCard } from './components/CashflowProjectionCard';
 import { SubscriptionFilters } from './components/SubscriptionFilters';
 import { SubscriptionRow } from './components/SubscriptionRow';
 import { SubscriptionModal } from './components/SubscriptionModal';
+import { CloudAccountModal } from './components/CloudAccountModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Toast } from './components/Toast';
 
@@ -55,6 +59,30 @@ export default function App() {
   const { canInstall: canInstallPwa, promptInstall } = usePwaInstall();
   const { message: toastMessage, showToast } = useToast();
 
+  const handleApplyRemoteState = useCallback(
+    (remote) => {
+      if (Array.isArray(remote.subscriptions)) {
+        replaceAll(remote.subscriptions.map(normalizeSubscription));
+      }
+      if (remote.usdRate && !isNaN(Number(remote.usdRate))) {
+        setUsdRate(Number(remote.usdRate));
+      }
+      if (remote.monthlyBudget !== undefined) {
+        updateBudget(remote.monthlyBudget);
+      }
+    },
+    [replaceAll, setUsdRate, updateBudget]
+  );
+
+  const cloudAuth = useCloudAuthSync({
+    subscriptions,
+    usdRate,
+    monthlyBudget,
+    onApplyRemoteState: handleApplyRemoteState,
+  });
+
+  const alerts = useAlerts(subscriptions, usdRate);
+
   // UI view state
   const [activeWorkspace, setActiveWorkspace] = useState('ALL');
   const [activeCategory, setActiveCategory] = useState('ALL');
@@ -65,6 +93,10 @@ export default function App() {
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSub, setEditingSub] = useState(null);
+  const [cloudModalState, setCloudModalState] = useState({
+    isOpen: false,
+    tab: 'cloud',
+  });
 
   // DOM refs
   const searchInputRef = useRef(null);
@@ -275,6 +307,10 @@ export default function App() {
         onOpenAddModal={handleOpenAddModal}
         canInstallPwa={canInstallPwa}
         onInstallPwa={handleInstallPwa}
+        cloudSession={cloudAuth.session}
+        syncStatus={cloudAuth.syncStatus}
+        hasActiveAlerts={alerts.alertSummary.count > 0 || alerts.alertPrefs.browserEnabled}
+        onOpenCloudModal={(tab) => setCloudModalState({ isOpen: true, tab })}
       />
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-28 lg:pb-12">
@@ -391,6 +427,15 @@ export default function App() {
         usdRate={usdRate}
         onClose={() => setIsModalOpen(false)}
         onSave={handleSave}
+      />
+
+      <CloudAccountModal
+        isOpen={cloudModalState.isOpen}
+        initialTab={cloudModalState.tab}
+        onClose={() => setCloudModalState((prev) => ({ ...prev, isOpen: false }))}
+        cloudAuth={cloudAuth}
+        alerts={alerts}
+        onShowToast={showToast}
       />
 
       <Toast message={toastMessage} />
