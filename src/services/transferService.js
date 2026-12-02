@@ -71,16 +71,18 @@ export function exportSubscriptionsToCsv(subscriptions, usdRate) {
 }
 
 /**
- * Exporta backup completo do estado (assinaturas + taxa USD) em JSON.
+ * Exporta backup completo do estado (assinaturas, taxa USD e orçamento mensal) em JSON.
  * @param {Array} subscriptions
  * @param {number} usdRate
+ * @param {number | null} [monthlyBudget]
  */
-export function exportBackupToJson(subscriptions, usdRate) {
+export function exportBackupToJson(subscriptions, usdRate, monthlyBudget = null) {
   const payload = {
     app: 'PulseFi',
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     usdRate,
+    monthlyBudget,
     subscriptions,
   };
 
@@ -94,7 +96,7 @@ export function exportBackupToJson(subscriptions, usdRate) {
 /**
  * Lê e valida um arquivo JSON de backup do PulseFi.
  * @param {File} file
- * @returns {Promise<{ subscriptions: Array, usdRate?: number }>}
+ * @returns {Promise<{ subscriptions: Array, usdRate?: number, monthlyBudget?: number | null }>}
  */
 export function parseBackupJsonFile(file) {
   return new Promise((resolve, reject) => {
@@ -127,7 +129,16 @@ export function parseBackupJsonFile(file) {
         const parsedRate = Number(parsed?.usdRate);
         const usdRate = !isNaN(parsedRate) && parsedRate > 0 ? parsedRate : undefined;
 
-        resolve({ subscriptions, usdRate });
+        let monthlyBudget;
+        if ('monthlyBudget' in (parsed || {})) {
+          const parsedBudget = Number(parsed.monthlyBudget);
+          monthlyBudget =
+            parsed.monthlyBudget === null || isNaN(parsedBudget) || parsedBudget <= 0
+              ? null
+              : parsedBudget;
+        }
+
+        resolve({ subscriptions, usdRate, monthlyBudget });
       } catch {
         reject(new Error('Erro ao interpretar o JSON do backup.'));
       }

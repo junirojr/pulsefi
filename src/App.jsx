@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ShieldCheck, SearchX } from 'lucide-react';
 import {
+  calculateAnnualCashflowProjection,
   calculateCategoryBreakdown,
   calculateFinancialMetrics,
   filterAndSortSubscriptions,
 } from './domain/subscriptions';
-import { formatRateBR, formatShortDate } from './domain/formatters';
+import { formatCurrency, formatRateBR, formatShortDate } from './domain/formatters';
 import {
   exportBackupToJson,
   exportSubscriptionsToCsv,
@@ -13,11 +14,14 @@ import {
 } from './services/transferService';
 import { useSubscriptions } from './hooks/useSubscriptions';
 import { useUsdRate } from './hooks/useUsdRate';
+import { useMonthlyBudget } from './hooks/useMonthlyBudget';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import { useToast } from './hooks/useToast';
 import { Header } from './components/Header';
 import { FinancialSummaryCard } from './components/FinancialSummaryCard';
 import { UpcomingBillsCard } from './components/UpcomingBillsCard';
 import { CategoryDistributionCard } from './components/CategoryDistributionCard';
+import { CashflowProjectionCard } from './components/CashflowProjectionCard';
 import { SubscriptionFilters } from './components/SubscriptionFilters';
 import { SubscriptionRow } from './components/SubscriptionRow';
 import { SubscriptionModal } from './components/SubscriptionModal';
@@ -47,6 +51,8 @@ export default function App() {
     resetRate,
   } = useUsdRate();
 
+  const { monthlyBudget, updateBudget, resetBudget } = useMonthlyBudget();
+  const { canInstall: canInstallPwa, promptInstall } = usePwaInstall();
   const { message: toastMessage, showToast } = useToast();
 
   // UI view state
@@ -111,6 +117,11 @@ export default function App() {
     [workspaceSubscriptions, metrics.monthlyTotal, usdRate]
   );
 
+  const cashflowProjection = useMemo(
+    () => calculateAnnualCashflowProjection(workspaceSubscriptions, usdRate),
+    [workspaceSubscriptions, usdRate]
+  );
+
   const filteredSubscriptions = useMemo(
     () =>
       filterAndSortSubscriptions(workspaceSubscriptions, {
@@ -155,10 +166,20 @@ export default function App() {
   const handleResetDemo = () => {
     resetToDemo();
     resetRate();
+    resetBudget();
     setActiveWorkspace('ALL');
     setActiveCategory('ALL');
     setSearchQuery('');
     showToast('Dados de demonstração restaurados.');
+  };
+
+  const handleUpdateBudget = (nextBudget) => {
+    const saved = updateBudget(nextBudget);
+    showToast(
+      saved
+        ? `Meta mensal definida: ${formatCurrency(saved)}`
+        : 'Meta de orçamento removida.'
+    );
   };
 
   const handleFetchLiveUsdRate = async () => {
@@ -175,6 +196,13 @@ export default function App() {
     showToast(`Cotação definida: US$ 1 = R$ ${formatRateBR(rate)}`);
   };
 
+  const handleInstallPwa = async () => {
+    const accepted = await promptInstall();
+    if (accepted) {
+      showToast('PulseFi instalado com sucesso!');
+    }
+  };
+
   const handleExportCsv = () => {
     if (workspaceSubscriptions.length === 0) {
       showToast('Nenhuma assinatura para exportar.');
@@ -185,7 +213,7 @@ export default function App() {
   };
 
   const handleExportJson = () => {
-    exportBackupToJson(subscriptions, usdRate);
+    exportBackupToJson(subscriptions, usdRate, monthlyBudget);
     showToast('Backup JSON exportado com sucesso.');
   };
 
@@ -193,10 +221,14 @@ export default function App() {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
-      const { subscriptions: imported, usdRate: importedRate } =
-        await parseBackupJsonFile(file);
+      const {
+        subscriptions: imported,
+        usdRate: importedRate,
+        monthlyBudget: importedBudget,
+      } = await parseBackupJsonFile(file);
       replaceAll(imported);
       if (importedRate) setUsdRate(importedRate);
+      if (importedBudget !== undefined) updateBudget(importedBudget);
       setActiveWorkspace('ALL');
       setActiveCategory('ALL');
       showToast(`${imported.length} assinatura(s) importada(s) com sucesso!`);
@@ -241,16 +273,20 @@ export default function App() {
         onTriggerImportJson={() => fileImportInputRef.current?.click()}
         onResetDemo={handleResetDemo}
         onOpenAddModal={handleOpenAddModal}
+        canInstallPwa={canInstallPwa}
+        onInstallPwa={handleInstallPwa}
       />
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-28 lg:pb-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Coluna Esquerda: KPIs, Alertas e Distribuição */}
+          {/* Coluna Esquerda: KPIs, Orçamento, Alertas e Distribuição */}
           <aside className="lg:col-span-4 space-y-5 sm:space-y-6">
             <FinancialSummaryCard
               metrics={metrics}
               activeWorkspace={activeWorkspace}
               usdRate={usdRate}
+              monthlyBudget={monthlyBudget}
+              onUpdateBudget={handleUpdateBudget}
               onAdjustRate={() => setIsUsdPopoverOpen(true)}
             />
 
@@ -271,17 +307,22 @@ export default function App() {
               </div>
               <div>
                 <p className="text-neutral-300 font-medium text-[11px]">
-                  Sincronização Local + Backup JSON
+                  PWA Offline + Backup JSON
                 </p>
                 <p className="text-[10px] text-neutral-500">
-                  Exporte ou importe seu backup a qualquer momento no menu Dados.
+                  Instalável no celular/desktop com backup portátil no menu Dados.
                 </p>
               </div>
             </div>
           </aside>
 
-          {/* Coluna Direita: Filtros e Lista de Assinaturas */}
+          {/* Coluna Direita: Fluxo de Caixa 12 Meses, Filtros e Lista */}
           <section ref={subsSectionRef} className="lg:col-span-8 space-y-4">
+            <CashflowProjectionCard
+              projection={cashflowProjection}
+              monthlyBudget={monthlyBudget}
+            />
+
             <SubscriptionFilters
               searchInputRef={searchInputRef}
               searchQuery={searchQuery}

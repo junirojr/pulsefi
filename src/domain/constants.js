@@ -6,9 +6,11 @@
 export const STORAGE_KEYS = {
   SUBSCRIPTIONS: 'subtrack_subscriptions_v2',
   USD_RATE: 'pulsefi_usd_rate_v1',
+  MONTHLY_BUDGET: 'pulsefi_monthly_budget_v1',
 };
 
 export const DEFAULT_USD_RATE = 5.80;
+export const DEFAULT_MONTHLY_BUDGET = 400.00;
 
 export const CATEGORIES = [
   { id: 'Streaming', label: 'Streaming', color: '#f43f5e', iconName: 'Play' },

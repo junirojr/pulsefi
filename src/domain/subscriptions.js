@@ -1,4 +1,5 @@
 import { CATEGORY_META } from './constants';
+import { formatMonthLabel } from './formatters';
 
 /**
  * Retorna uma data ISO (YYYY-MM-DD) deslocada em `daysOffset` a partir de hoje.
@@ -184,3 +185,118 @@ export function filterAndSortSubscriptions(subscriptions, { category, query }) {
     })
     .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
 }
+
+/**
+ * Projeta o fluxo de caixa dos próximos 12 meses separando recorrências mensais
+ * dos picos de renovações anuais (no mês efetivo da cobrança).
+ * @param {Array} subscriptions
+ * @param {number} usdRate
+ * @param {Date} [referenceDate=new Date()]
+ */
+export function calculateAnnualCashflowProjection(
+  subscriptions,
+  usdRate,
+  referenceDate = new Date()
+) {
+  const startYear = referenceDate.getFullYear();
+  const startMonth = referenceDate.getMonth();
+
+  const months = Array.from({ length: 12 }, (_, offset) => {
+    const date = new Date(startYear, startMonth + offset, 1);
+    const { short, full } = formatMonthLabel(
+      date.getFullYear(),
+      date.getMonth(),
+      startYear
+    );
+    return {
+      key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`,
+      label: short,
+      fullLabel: full,
+      monthlyRecurring: 0,
+      annualRenewals: 0,
+      total: 0,
+      renewalNames: [],
+      isPeak: false,
+    };
+  });
+
+  for (const sub of subscriptions) {
+    const brlPrice = convertToBRL(sub.price, sub.currency, usdRate);
+
+    if (sub.cycle === 'monthly') {
+      for (const month of months) {
+        month.monthlyRecurring += brlPrice;
+      }
+      continue;
+    }
+
+    // Assinatura anual: aloca o valor cheio no mês correspondente à próxima cobrança
+    let targetIndex = 0;
+    if (sub.dueDate) {
+      const [dueYear, dueMonth] = sub.dueDate.split('-').map(Number);
+      const diffMonths = (dueYear - startYear) * 12 + (dueMonth - 1 - startMonth);
+      if (diffMonths >= 0 && diffMonths < 12) {
+        targetIndex = diffMonths;
+      } else if (diffMonths >= 12) {
+        targetIndex = (((dueMonth - 1 - startMonth) % 12) + 12) % 12;
+      }
+    }
+
+    months[targetIndex].annualRenewals += brlPrice;
+    months[targetIndex].renewalNames.push(sub.name);
+  }
+
+  let highestTotal = 0;
+  for (const month of months) {
+    month.monthlyRecurring = Number(month.monthlyRecurring.toFixed(2));
+    month.annualRenewals = Number(month.annualRenewals.toFixed(2));
+    month.total = Number((month.monthlyRecurring + month.annualRenewals).toFixed(2));
+    if (month.total > highestTotal) {
+      highestTotal = month.total;
+    }
+  }
+
+  let peakMonth = null;
+  for (const month of months) {
+    if (month.annualRenewals > 0 && month.total === highestTotal) {
+      month.isPeak = true;
+      if (!peakMonth) peakMonth = month;
+    }
+  }
+
+  return {
+    months,
+    highestTotal,
+    peakMonth,
+  };
+}
+
+/**
+ * Calcula o status de uso do orçamento mensal definido pelo usuário.
+ * @param {number} monthlyTotal
+ * @param {number | null} monthlyBudget
+ */
+export function calculateBudgetStatus(monthlyTotal, monthlyBudget) {
+  if (!monthlyBudget || monthlyBudget <= 0) {
+    return {
+      isConfigured: false,
+      percent: 0,
+      remaining: 0,
+      isOverBudget: false,
+      isNearLimit: false,
+    };
+  }
+
+  const percent = (monthlyTotal / monthlyBudget) * 100;
+  const remaining = monthlyBudget - monthlyTotal;
+
+  return {
+    isConfigured: true,
+    percent: Math.round(percent),
+    barPercent: Math.min(100, Math.round(percent)),
+    remaining,
+    isOverBudget: remaining < 0,
+    isNearLimit: remaining >= 0 && percent >= 80,
+  };
+}
+
