@@ -2,28 +2,22 @@ import { formatCurrency } from './formatters';
 import { convertToBRL, getDaysUntil, toIsoDate } from './subscriptions';
 
 /**
- * Monta o resumo estruturado de alertas de cobranças próximas
- * para notificações no navegador e digests por e-mail.
- * @param {Array} subscriptions
- * @param {number} usdRate
- * @param {number} [daysBefore=7]
+ * Builds a structured due-bills alert summary for browser notifications and email digests.
  */
-export function buildDueAlertsSummary(subscriptions, usdRate, daysBefore = 7) {
-  const items = subscriptions
-    .map((sub) => ({
-      id: sub.id,
-      name: sub.name,
-      workspace: sub.workspace,
-      dueDate: sub.dueDate,
-      daysDiff: getDaysUntil(sub.dueDate),
-      brlPrice: convertToBRL(sub.price, sub.currency, usdRate),
-    }))
-    .filter((item) => item.daysDiff >= 0 && item.daysDiff <= daysBefore)
-    .sort((a, b) => a.daysDiff - b.daysDiff);
+export function buildDueAlertsSummary(
+  subscriptions,
+  usdRate,
+  daysBefore = 7,
+  referenceDate = new Date()
+) {
+  const dueSubscriptions = collectDueSubscriptions(
+    subscriptions,
+    usdRate,
+    daysBefore,
+    referenceDate
+  );
 
-  const totalBrl = items.reduce((acc, item) => acc + item.brlPrice, 0);
-
-  if (items.length === 0) {
+  if (dueSubscriptions.length === 0) {
     return {
       count: 0,
       totalBrl: 0,
@@ -33,31 +27,56 @@ export function buildDueAlertsSummary(subscriptions, usdRate, daysBefore = 7) {
     };
   }
 
-  const previewNames = items
+  const totalBrl = dueSubscriptions.reduce(
+    (sum, dueBill) => sum + dueBill.brlPrice,
+    0
+  );
+  const previewNames = dueSubscriptions
     .slice(0, 3)
-    .map((i) => `${i.name} (${i.daysDiff === 0 ? 'hoje' : `em ${i.daysDiff}d`})`)
+    .map(formatDueBillPreview)
     .join(', ');
-
-  const extraCount = items.length > 3 ? ` e +${items.length - 3}` : '';
+  const overflowSuffix = formatOverflowSuffix(dueSubscriptions.length);
+  const nounPhrase = resolveAlertCountLabel(dueSubscriptions.length);
 
   return {
-    count: items.length,
+    count: dueSubscriptions.length,
     totalBrl,
-    items,
-    title: `PulseFi: ${items.length} ${
-      items.length === 1 ? 'cobrança próxima' : 'cobranças próximas'
-    } (${formatCurrency(totalBrl)})`,
-    body: `${previewNames}${extraCount}.`,
+    items: dueSubscriptions,
+    title: `PulseFi: ${dueSubscriptions.length} ${nounPhrase} (${formatCurrency(totalBrl)})`,
+    body: `${previewNames}${overflowSuffix}.`,
   };
 }
 
-/**
- * Verifica se a notificação diária automática ainda não foi disparada hoje.
- * @param {string | null} lastNotifiedDate - ISO YYYY-MM-DD
- * @param {Date} [now=new Date()]
- * @returns {boolean}
- */
-export function shouldTriggerDailyNotification(lastNotifiedDate, now = new Date()) {
-  const todayIso = toIsoDate(now);
+export function shouldTriggerDailyNotification(lastNotifiedDate, currentDate = new Date()) {
+  const todayIso = toIsoDate(currentDate);
   return lastNotifiedDate !== todayIso;
+}
+
+function collectDueSubscriptions(subscriptions, usdRate, daysBefore, referenceDate) {
+  return subscriptions
+    .map((subscription) => ({
+      id: subscription.id,
+      name: subscription.name,
+      workspace: subscription.workspace,
+      dueDate: subscription.dueDate,
+      daysDiff: getDaysUntil(subscription.dueDate, referenceDate),
+      brlPrice: convertToBRL(subscription.price, subscription.currency, usdRate),
+    }))
+    .filter((bill) => bill.daysDiff >= 0 && bill.daysDiff <= daysBefore)
+    .sort((first, second) => first.daysDiff - second.daysDiff);
+}
+
+function formatDueBillPreview(dueBill) {
+  if (dueBill.daysDiff === 0) return `${dueBill.name} (hoje)`;
+  return `${dueBill.name} (em ${dueBill.daysDiff}d)`;
+}
+
+function formatOverflowSuffix(totalCount) {
+  if (totalCount <= 3) return '';
+  return ` e +${totalCount - 3}`;
+}
+
+function resolveAlertCountLabel(count) {
+  if (count === 1) return 'cobrança próxima';
+  return 'cobranças próximas';
 }

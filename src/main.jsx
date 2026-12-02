@@ -5,8 +5,8 @@ import './index.css';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.warn('Falha ao registrar Service Worker:', err);
+    navigator.serviceWorker.register('./sw.js').catch((registrationError) => {
+      console.warn('Service Worker registration failed:', registrationError);
     });
   });
 }

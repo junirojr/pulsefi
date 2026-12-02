@@ -94,6 +94,7 @@ src/
 ```bash
 cd pulsefi
 npm install
+npm test
 npm run dev
 ```
 

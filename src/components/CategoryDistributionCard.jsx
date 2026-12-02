@@ -2,39 +2,27 @@ import React from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { formatCurrency } from '../domain/formatters';
 
-function DonutTooltip({ active, payload }) {
-  if (!active || !payload?.length) return null;
-  const item = payload[0].payload;
-  return (
-    <div className="bg-neutral-900 border border-white/10 rounded-lg px-2.5 py-1.5 shadow-xl text-[11px]">
-      <div className="flex items-center gap-1.5">
-        <span
-          className="w-2 h-2 rounded-full"
-          style={{ backgroundColor: item.color }}
-        />
-        <span className="font-medium text-white">{item.name}</span>
-      </div>
-      <div className="font-mono text-neutral-300 mt-0.5">
-        {formatCurrency(item.value)}/mês ({item.percent}%)
-      </div>
-    </div>
-  );
-}
-
 /**
- * Gráfico Donut interativo + barras proporcionais de gastos por categoria.
+ * Interactive Donut chart and proportional progress bars by spending category.
  */
 export function CategoryDistributionCard({ breakdown, monthlyTotal, sectionRef }) {
+  const hasCategories = breakdown.length > 0;
+  const groupNoun = resolveGroupNoun(breakdown.length);
+
   return (
-    <div
+    <section
       ref={sectionRef}
+      aria-labelledby="category-distribution-heading"
       className="bg-neutral-900/70 border border-white/[0.08] rounded-xl p-5 subtle-ring"
     >
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
+          <h2
+            id="category-distribution-heading"
+            className="text-xs font-semibold uppercase tracking-wider text-neutral-400"
+          >
             Distribuição
-          </h3>
+          </h2>
           <p className="text-[11px] text-neutral-500 mt-0.5">
             Alocação de capital por vertical
           </p>
@@ -44,9 +32,13 @@ export function CategoryDistributionCard({ breakdown, monthlyTotal, sectionRef }
         </span>
       </div>
 
-      {breakdown.length > 0 ? (
+      {hasCategories && (
         <div className="flex items-center gap-5 my-2">
-          <div className="relative w-24 h-24 flex-shrink-0 flex items-center justify-center">
+          <div
+            className="relative w-24 h-24 flex-shrink-0 flex items-center justify-center"
+            role="img"
+            aria-label={`Gráfico de distribuição mensal em ${breakdown.length} ${groupNoun}`}
+          >
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -59,8 +51,8 @@ export function CategoryDistributionCard({ breakdown, monthlyTotal, sectionRef }
                   dataKey="value"
                   stroke="none"
                 >
-                  {breakdown.map((entry, idx) => (
-                    <Cell key={`cell-${idx}`} fill={entry.color} />
+                  {breakdown.map((categorySlice) => (
+                    <Cell key={categorySlice.name} fill={categorySlice.color} />
                   ))}
                 </Pie>
                 <Tooltip content={<DonutTooltip />} />
@@ -71,44 +63,76 @@ export function CategoryDistributionCard({ breakdown, monthlyTotal, sectionRef }
                 {breakdown.length}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-neutral-500 mt-0.5">
-                {breakdown.length === 1 ? 'Grupo' : 'Grupos'}
+                {groupNoun}
               </span>
             </div>
           </div>
 
-          <div className="flex-1 space-y-2.5 text-xs min-w-0">
-            {breakdown.map((item) => (
-              <div key={item.name} className="space-y-1">
+          <ul className="flex-1 space-y-2.5 text-xs min-w-0" role="list">
+            {breakdown.map((categorySlice) => (
+              <li key={categorySlice.name} className="space-y-1">
                 <div className="flex items-center justify-between text-[11px]">
                   <div className="flex items-center gap-1.5 truncate">
                     <span
                       className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: item.color }}
+                      style={{ backgroundColor: categorySlice.color }}
                     />
-                    <span className="text-neutral-300 truncate">{item.name}</span>
+                    <span className="text-neutral-300 truncate">
+                      {categorySlice.name}
+                    </span>
                   </div>
                   <span className="font-mono text-neutral-400 tabular-nums ml-2">
-                    {item.percent}%
+                    {categorySlice.percent}%
                   </span>
                 </div>
                 <div className="w-full h-1 bg-neutral-800 rounded-full overflow-hidden">
                   <div
                     className="h-full rounded-full transition-all duration-300"
                     style={{
-                      width: `${item.percent}%`,
-                      backgroundColor: item.color,
+                      width: `${categorySlice.percent}%`,
+                      backgroundColor: categorySlice.color,
                     }}
                   />
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
-      ) : (
+      )}
+
+      {!hasCategories && (
         <div className="py-6 text-center text-xs text-neutral-500">
           Sem registros ativos para cálculo de distribuição.
         </div>
       )}
+    </section>
+  );
+}
+
+export default CategoryDistributionCard;
+
+function DonutTooltip({ active, payload }) {
+  const hasPayload = Boolean(active) && Boolean(payload?.length);
+  if (!hasPayload) return null;
+
+  const categorySlice = payload[0].payload;
+  return (
+    <div className="bg-neutral-900 border border-white/10 rounded-lg px-2.5 py-1.5 shadow-xl text-[11px]">
+      <div className="flex items-center gap-1.5">
+        <span
+          className="w-2 h-2 rounded-full"
+          style={{ backgroundColor: categorySlice.color }}
+        />
+        <span className="font-medium text-white">{categorySlice.name}</span>
+      </div>
+      <div className="font-mono text-neutral-300 mt-0.5">
+        {formatCurrency(categorySlice.value)}/mês ({categorySlice.percent}%)
+      </div>
     </div>
   );
+}
+
+function resolveGroupNoun(count) {
+  if (count === 1) return 'Grupo';
+  return 'Grupos';
 }

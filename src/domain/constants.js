@@ -1,6 +1,10 @@
 /**
- * Domínio: constantes de negócio do PulseFi.
- * Sem dependências de React ou APIs de navegador.
+ * Core domain constants for PulseFi.
+ * Free of React and browser API dependencies.
+ *
+ * Note on Brazilian Portuguese domain literals ('Pessoal', 'Trabalho', category ids):
+ * Kept verbatim in serialized domain records to preserve backward compatibility
+ * with existing localStorage snapshots and Brazilian financial taxonomy.
  */
 
 export const STORAGE_KEYS = {
@@ -15,36 +19,7 @@ export const STORAGE_KEYS = {
 
 export const DEFAULT_USD_RATE = 5.80;
 export const DEFAULT_MONTHLY_BUDGET = 400.00;
-
-export const CLOUD_PROVIDERS = [
-  {
-    id: 'local',
-    label: 'Modo Local / Sandbox',
-    description: 'Funciona offline no navegador sem chaves externas.',
-  },
-  {
-    id: 'firebase',
-    label: 'Firebase (Auth + Firestore)',
-    description: 'Conecte seu projeto Firebase via API Key e Project ID.',
-  },
-  {
-    id: 'supabase',
-    label: 'Supabase (Auth + Postgres)',
-    description: 'Conecte sua URL e Anon Key do Supabase.',
-  },
-];
-
-export const DEFAULT_ALERT_PREFS = {
-  browserEnabled: false,
-  daysBefore: 7,
-  emailEnabled: false,
-  emailAddress: '',
-  emailDriver: 'webhook', // 'webhook' | 'emailjs'
-  webhookUrl: '',
-  emailjsServiceId: '',
-  emailjsTemplateId: '',
-  emailjsPublicKey: '',
-};
+export const DEFAULT_PAYMENT_METHOD = 'Mastercard •• 4242';
 
 export const CATEGORIES = [
   { id: 'Streaming', label: 'Streaming', color: '#f43f5e', iconName: 'Play' },
@@ -68,3 +43,37 @@ export const CURRENCIES = [
   { id: 'BRL', label: 'BRL (R$)', symbol: 'R$' },
   { id: 'USD', label: 'USD (US$)', symbol: 'US$' },
 ];
+
+export const CLOUD_PROVIDERS = [
+  {
+    id: 'local',
+    shortLabel: 'Local/Demo',
+    label: 'Modo Local / Sandbox',
+    description: 'Funciona offline no navegador sem chaves externas.',
+  },
+  {
+    id: 'firebase',
+    shortLabel: 'Firebase',
+    label: 'Firebase (Auth + Firestore)',
+    description: 'Conecte seu projeto Firebase via API Key e Project ID.',
+  },
+  {
+    id: 'supabase',
+    shortLabel: 'Supabase',
+    label: 'Supabase (Auth + Postgres)',
+    description: 'Conecte sua URL e Anon Key do Supabase.',
+  },
+];
+
+export const DEFAULT_ALERT_PREFS = {
+  browserEnabled: false,
+  daysBefore: 7,
+  emailEnabled: false,
+  emailAddress: '',
+  emailDriver: 'webhook',
+  webhookUrl: '',
+  webhookSecret: '',
+  emailjsServiceId: '',
+  emailjsTemplateId: '',
+  emailjsPublicKey: '',
+};

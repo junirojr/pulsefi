@@ -1,23 +1,21 @@
 import { useEffect } from 'react';
 
 /**
- * Executa `onClose` ao clicar fora do elemento referenciado ou pressionar Escape.
- * Evita duplicação dessa lógica em dropdowns e popovers (DRY).
+ * Invokes `onClose` when clicking outside the referenced element or pressing Escape.
  */
-export function useClickOutside(ref, isOpen, onClose) {
+export function useClickOutside(containerRef, isOpen, onClose) {
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) return undefined;
 
-    const handleMouseDown = (event) => {
-      if (ref.current && !ref.current.contains(event.target)) {
-        onClose();
-      }
+    const handleMouseDown = (mouseEvent) => {
+      const clickedOutside =
+        Boolean(containerRef.current) &&
+        !containerRef.current.contains(mouseEvent.target);
+      if (clickedOutside) onClose();
     };
 
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
+    const handleKeyDown = (keyEvent) => {
+      if (keyEvent.key === 'Escape') onClose();
     };
 
     document.addEventListener('mousedown', handleMouseDown);
@@ -27,5 +25,5 @@ export function useClickOutside(ref, isOpen, onClose) {
       document.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [ref, isOpen, onClose]);
+  }, [containerRef, isOpen, onClose]);
 }

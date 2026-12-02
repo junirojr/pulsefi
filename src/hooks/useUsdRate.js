@@ -4,7 +4,7 @@ import { fetchLiveUsdToBrlRate } from '../services/exchangeRateService';
 import { readStorageNumber, writeStorageNumber } from '../services/storageService';
 
 /**
- * Hook de gerenciamento da cotação USD -> BRL com persistência e atualização online.
+ * Manages USD -> BRL exchange rate state, local persistence, and online refresh.
  */
 export function useUsdRate() {
   const [usdRate, setUsdRate] = useState(() =>

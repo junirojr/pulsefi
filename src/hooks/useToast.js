@@ -1,29 +1,42 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 
+const DEFAULT_TOAST_DURATION_MS = 4000;
+
 /**
- * Hook simples para exibir mensagens temporárias de feedback (Toast).
- * Limpa o timeout anterior ao disparar uma nova mensagem.
+ * Manages transient toast notifications with optional Undo/action callback.
  */
-export function useToast(durationMs = 2800) {
-  const [message, setMessage] = useState(null);
-  const timerRef = useRef(null);
+export function useToast(defaultDurationMs = DEFAULT_TOAST_DURATION_MS) {
+  const [toast, setToast] = useState(null);
+  const dismissTimerRef = useRef(null);
+
+  const dismissToast = useCallback(() => {
+    if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+    setToast(null);
+  }, []);
 
   const showToast = useCallback(
-    (nextMessage) => {
-      setMessage(nextMessage);
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        setMessage(null);
+    (message, options = {}) => {
+      if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+
+      const durationMs = options.durationMs || defaultDurationMs;
+      setToast({
+        message,
+        actionLabel: options.actionLabel || null,
+        onAction: options.onAction || null,
+      });
+
+      dismissTimerRef.current = setTimeout(() => {
+        setToast(null);
       }, durationMs);
     },
-    [durationMs]
+    [defaultDurationMs]
   );
 
   useEffect(() => {
     return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
+      if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
     };
   }, []);
 
-  return { message, showToast };
+  return { toast, showToast, dismissToast };
 }

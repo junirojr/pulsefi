@@ -1,58 +1,56 @@
 /**
- * Formatadores puros para moeda (BRL/USD) e datas legíveis.
+ * Pure locale formatters for currency (BRL/USD), exchange rates, and dates.
  */
 
-const SHORT_MONTHS_PT = [
+const SHORT_MONTH_NAMES_PT = [
   'jan', 'fev', 'mar', 'abr', 'mai', 'jun',
   'jul', 'ago', 'set', 'out', 'nov', 'dez',
 ];
 
-/**
- * Formata um valor numérico como moeda em pt-BR (BRL ou USD).
- * @param {number} value
- * @param {'BRL' | 'USD'} [currency='BRL']
- * @returns {string}
- */
-export function formatCurrency(value, currency = 'BRL') {
+export function formatCurrency(amount, currencyCode = 'BRL') {
+  const safeAmount = Number(amount) || 0;
+  const resolvedCurrency = resolveCurrencyCode(currencyCode);
+
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
-    currency: currency === 'USD' ? 'USD' : 'BRL',
-  }).format(Number(value) || 0);
+    currency: resolvedCurrency,
+  }).format(safeAmount);
 }
 
-/**
- * Formata uma data ISO (YYYY-MM-DD) para exibição compacta (ex: "12 dez").
- * @param {string} dateStr
- * @returns {string}
- */
-export function formatShortDate(dateStr) {
-  if (!dateStr) return '';
-  const [, month, day] = dateStr.split('-');
-  const monthIdx = parseInt(month, 10) - 1;
-  return `${parseInt(day, 10)} ${SHORT_MONTHS_PT[monthIdx] || ''}`;
+export function formatShortDate(isoDateString) {
+  if (!isoDateString) return '';
+
+  const [, monthPart, dayPart] = isoDateString.split('-');
+  const monthIndex = parseInt(monthPart, 10) - 1;
+  const monthLabel = SHORT_MONTH_NAMES_PT[monthIndex] || '';
+
+  return `${parseInt(dayPart, 10)} ${monthLabel}`;
 }
 
-/**
- * Formata mês/ano abreviado para eixos de gráficos (ex: "dez" ou "jan/27").
- * @param {number} year
- * @param {number} monthIndex - 0 a 11
- * @param {number} baseYear - Ano inicial da série
- * @returns {{ short: string, full: string }}
- */
 export function formatMonthLabel(year, monthIndex, baseYear) {
-  const monthName = SHORT_MONTHS_PT[monthIndex] || '';
-  const shortYear = String(year).slice(-2);
+  const monthName = SHORT_MONTH_NAMES_PT[monthIndex] || '';
+  const twoDigitYear = String(year).slice(-2);
+  const isNewYearJanuary = year !== baseYear && monthIndex === 0;
+
+  if (isNewYearJanuary) {
+    return {
+      short: `${monthName}/${twoDigitYear}`,
+      full: `${monthName}/${year}`,
+    };
+  }
+
   return {
-    short: year !== baseYear && monthIndex === 0 ? `${monthName}/${shortYear}` : monthName,
+    short: monthName,
     full: `${monthName}/${year}`,
   };
 }
 
-/**
- * Formata a taxa do dólar para exibição curta (ex: "5,80").
- * @param {number} rate
- * @returns {string}
- */
-export function formatRateBR(rate) {
-  return (Number(rate) || 0).toFixed(2).replace('.', ',');
+export function formatRateBR(exchangeRate) {
+  const safeRate = Number(exchangeRate) || 0;
+  return safeRate.toFixed(2).replace('.', ',');
+}
+
+function resolveCurrencyCode(currencyCode) {
+  if (currencyCode === 'USD') return 'USD';
+  return 'BRL';
 }

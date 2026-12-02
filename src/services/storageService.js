@@ -1,60 +1,48 @@
 /**
- * Serviço de persistência local segura via localStorage.
+ * Safe localStorage persistence helpers.
  */
 
-/**
- * Lê e desserializa um valor JSON do localStorage.
- * @template T
- * @param {string} key
- * @param {T} fallback
- * @returns {T}
- */
-export function readStorageJSON(key, fallback) {
+export function readStorageJSON(storageKey, fallbackValue) {
   try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
+    const serialized = localStorage.getItem(storageKey);
+    if (!serialized) return fallbackValue;
+    return JSON.parse(serialized);
   } catch {
-    return fallback;
+    return fallbackValue;
   }
 }
 
-/**
- * Serializa e grava um valor JSON no localStorage.
- * @param {string} key
- * @param {unknown} value
- */
-export function writeStorageJSON(key, value) {
+export function writeStorageJSON(storageKey, payload) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch (err) {
-    console.error(`Falha ao gravar "${key}" no localStorage:`, err);
+    localStorage.setItem(storageKey, JSON.stringify(payload));
+  } catch (storageError) {
+    console.error(`Failed to write "${storageKey}" to localStorage:`, storageError);
   }
 }
 
-/**
- * Lê um número positivo do localStorage com fallback seguro.
- * @param {string} key
- * @param {number} fallback
- * @returns {number}
- */
-export function readStorageNumber(key, fallback) {
+export function removeStorageKey(storageKey) {
   try {
-    const parsed = parseFloat(localStorage.getItem(key));
-    return !isNaN(parsed) && parsed > 0 ? parsed : fallback;
+    localStorage.removeItem(storageKey);
+  } catch (storageError) {
+    console.error(`Failed to remove "${storageKey}" from localStorage:`, storageError);
+  }
+}
+
+export function readStorageNumber(storageKey, fallbackNumber) {
+  try {
+    const parsedNumber = parseFloat(localStorage.getItem(storageKey));
+    const isPositiveFinite = !isNaN(parsedNumber) && parsedNumber > 0;
+    if (!isPositiveFinite) return fallbackNumber;
+    return parsedNumber;
   } catch {
-    return fallback;
+    return fallbackNumber;
   }
 }
 
-/**
- * Grava um valor numérico como string no localStorage.
- * @param {string} key
- * @param {number} value
- */
-export function writeStorageNumber(key, value) {
+export function writeStorageNumber(storageKey, numericValue) {
   try {
-    localStorage.setItem(key, String(value));
-  } catch (err) {
-    console.error(`Falha ao gravar "${key}" no localStorage:`, err);
+    localStorage.setItem(storageKey, String(numericValue));
+  } catch (storageError) {
+    console.error(`Failed to write "${storageKey}" to localStorage:`, storageError);
   }
 }

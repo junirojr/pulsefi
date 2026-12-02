@@ -1,10 +1,12 @@
 import { STORAGE_KEYS } from '../domain/constants';
-import { readStorageJSON, writeStorageJSON } from './storageService';
+import {
+  readStorageJSON,
+  removeStorageKey,
+  writeStorageJSON,
+} from './storageService';
 
-/**
- * Configuração padrão lida de variáveis Vite (.env) no build,
- * podendo ser sobrescrita em runtime pelo modal de Nuvem.
- */
+const LOCAL_CLOUD_MIRROR_PREFIX = 'pulsefi_cloud_sandbox_';
+
 export function getInitialCloudConfig() {
   const envDefaults = {
     provider: import.meta.env.VITE_CLOUD_PROVIDER || 'local',
@@ -14,12 +16,13 @@ export function getInitialCloudConfig() {
     supabaseAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
   };
 
-  const saved = readStorageJSON(STORAGE_KEYS.CLOUD_CONFIG, null);
-  return saved ? { ...envDefaults, ...saved } : envDefaults;
+  const savedConfig = readStorageJSON(STORAGE_KEYS.CLOUD_CONFIG, null);
+  if (!savedConfig) return envDefaults;
+  return { ...envDefaults, ...savedConfig };
 }
 
-export function saveCloudConfig(config) {
-  writeStorageJSON(STORAGE_KEYS.CLOUD_CONFIG, config);
+export function saveCloudConfig(cloudConfig) {
+  writeStorageJSON(STORAGE_KEYS.CLOUD_CONFIG, cloudConfig);
 }
 
 export function loadSavedSession() {
@@ -28,72 +31,70 @@ export function loadSavedSession() {
 
 export function saveSession(session) {
   if (!session) {
-    try {
-      localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
-    } catch {
-      // ignore
-    }
+    removeStorageKey(STORAGE_KEYS.AUTH_SESSION);
     return;
   }
   writeStorageJSON(STORAGE_KEYS.AUTH_SESSION, session);
 }
 
-/**
- * Converte um valor JS simples para Firestore REST Value.
- */
-function toFirestoreValue(val) {
-  if (val === null || val === undefined) return { nullValue: null };
-  if (typeof val === 'boolean') return { booleanValue: val };
-  if (typeof val === 'number') return { doubleValue: val };
-  if (typeof val === 'string') return { stringValue: val };
-  if (Array.isArray(val)) {
-    return { arrayValue: { values: val.map(toFirestoreValue) } };
-  }
-  if (typeof val === 'object') {
-    const fields = {};
-    for (const [k, v] of Object.entries(val)) {
-      fields[k] = toFirestoreValue(v);
-    }
-    return { mapValue: { fields } };
-  }
-  return { stringValue: String(val) };
+export async function consumeOAuthRedirectSession(cloudConfig) {
+  if (!window.location.hash.includes('access_token=')) return null;
+
+  const hashParams = new URLSearchParams(window.location.hash.slice(1));
+  const accessToken = hashParams.get('access_token');
+  const refreshToken = hashParams.get('refresh_token');
+  const hasSupabaseCredentials =
+    Boolean(accessToken) &&
+    Boolean(cloudConfig.supabaseUrl) &&
+    Boolean(cloudConfig.supabaseAnonKey);
+
+  if (!hasSupabaseCredentials) return null;
+
+  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
+  const userResponse = await fetch(`${baseUrl}/auth/v1/user`, {
+    headers: {
+      apikey: cloudConfig.supabaseAnonKey,
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!userResponse.ok) return null;
+  const supabaseUser = await userResponse.json();
+
+  window.history.replaceState(
+    null,
+    '',
+    window.location.pathname + window.location.search
+  );
+
+  return {
+    uid: supabaseUser.id,
+    email: supabaseUser.email,
+    displayName:
+      supabaseUser.user_metadata?.full_name || supabaseUser.email.split('@')[0],
+    provider: 'supabase',
+    authMethod: 'google',
+    token: accessToken,
+    refreshToken,
+  };
 }
 
-/**
- * Converte Firestore REST Value de volta para objeto JS.
- */
-function fromFirestoreValue(fsVal) {
-  if (!fsVal || 'nullValue' in fsVal) return null;
-  if ('booleanValue' in fsVal) return fsVal.booleanValue;
-  if ('integerValue' in fsVal) return Number(fsVal.integerValue);
-  if ('doubleValue' in fsVal) return Number(fsVal.doubleValue);
-  if ('stringValue' in fsVal) return fsVal.stringValue;
-  if ('timestampValue' in fsVal) return fsVal.timestampValue;
-  if ('arrayValue' in fsVal) {
-    return (fsVal.arrayValue.values || []).map(fromFirestoreValue);
-  }
-  if ('mapValue' in fsVal) {
-    const obj = {};
-    for (const [k, v] of Object.entries(fsVal.mapValue.fields || {})) {
-      obj[k] = fromFirestoreValue(v);
-    }
-    return obj;
-  }
-  return null;
+export function getCloudDriver(providerId) {
+  return CLOUD_DRIVERS[providerId] || localSandboxDriver;
 }
 
 /* ============================================================================
- * DRIVER 1: LOCAL SANDBOX (100% estático, zero chaves externas)
+ * Pluggable Cloud Drivers (Local Sandbox, Firebase REST, Supabase REST)
  * ========================================================================== */
-const LOCAL_CLOUD_MIRROR_PREFIX = 'pulsefi_cloud_sandbox_';
 
-const localDriver = {
+const localSandboxDriver = {
   async signInWithEmail(email) {
-    const cleanEmail = email.trim().toLowerCase();
+    const normalizedEmail = email.trim().toLowerCase();
+    const encodedId = btoa(normalizedEmail).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12);
     return {
-      uid: `local_${btoa(cleanEmail).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`,
-      email: cleanEmail,
-      displayName: cleanEmail.split('@')[0],
+      uid: `local_${encodedId}`,
+      email: normalizedEmail,
+      displayName: normalizedEmail.split('@')[0],
       provider: 'local',
       authMethod: 'email',
       token: 'sandbox-token',
@@ -101,7 +102,7 @@ const localDriver = {
   },
 
   async signUpWithEmail(email) {
-    return localDriver.signInWithEmail(email);
+    return localSandboxDriver.signInWithEmail(email);
   },
 
   async signInWithGoogle() {
@@ -116,11 +117,12 @@ const localDriver = {
   },
 
   async pushState(session, snapshot) {
+    const updatedAt = new Date().toISOString();
     writeStorageJSON(`${LOCAL_CLOUD_MIRROR_PREFIX}${session.uid}`, {
       ...snapshot,
-      updatedAt: new Date().toISOString(),
+      updatedAt,
     });
-    return new Date().toISOString();
+    return updatedAt;
   },
 
   async pullState(session) {
@@ -128,114 +130,53 @@ const localDriver = {
   },
 };
 
-/* ============================================================================
- * DRIVER 2: FIREBASE (Identity Toolkit REST + Firestore REST API)
- * ========================================================================== */
 const firebaseDriver = {
-  assertConfig(config) {
-    if (!config.firebaseApiKey || !config.firebaseProjectId) {
-      throw new Error(
-        'Configure Firebase API Key e Project ID antes de conectar.'
-      );
+  assertConfig(cloudConfig) {
+    const isConfigured =
+      Boolean(cloudConfig.firebaseApiKey) && Boolean(cloudConfig.firebaseProjectId);
+    if (!isConfigured) {
+      throw new Error('Configure Firebase API Key e Project ID antes de conectar.');
     }
   },
 
-  async signInWithEmail(email, password, config) {
-    firebaseDriver.assertConfig(config);
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(
-        config.firebaseApiKey
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, returnSecureToken: true }),
-      }
+  async signInWithEmail(email, password, cloudConfig) {
+    firebaseDriver.assertConfig(cloudConfig);
+    return executeFirebaseAuthRequest(
+      'signInWithPassword',
+      email,
+      password,
+      cloudConfig.firebaseApiKey,
+      'Falha no login Firebase.'
     );
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data?.error?.message || 'Falha no login Firebase.');
-    }
-    return {
-      uid: data.localId,
-      email: data.email,
-      displayName: data.displayName || data.email.split('@')[0],
-      provider: 'firebase',
-      authMethod: 'email',
-      token: data.idToken,
-      refreshToken: data.refreshToken,
-    };
   },
 
-  async signUpWithEmail(email, password, config) {
-    firebaseDriver.assertConfig(config);
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(
-        config.firebaseApiKey
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, returnSecureToken: true }),
-      }
+  async signUpWithEmail(email, password, cloudConfig) {
+    firebaseDriver.assertConfig(cloudConfig);
+    return executeFirebaseAuthRequest(
+      'signUp',
+      email,
+      password,
+      cloudConfig.firebaseApiKey,
+      'Falha no cadastro Firebase.'
     );
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data?.error?.message || 'Falha no cadastro Firebase.');
-    }
-    return {
-      uid: data.localId,
-      email: data.email,
-      displayName: data.email.split('@')[0],
-      provider: 'firebase',
-      authMethod: 'email',
-      token: data.idToken,
-      refreshToken: data.refreshToken,
-    };
   },
 
   async signInWithGoogle() {
     throw new Error(
-      'Login Google no Firebase requer OAuth Client ID / SDK Web configurado no console Firebase. Use E-mail/Senha ou Supabase OAuth.'
+      'Login Google no Firebase requer OAuth Client ID no console. Use E-mail/Senha ou Supabase OAuth.'
     );
   },
 
-  async refreshTokenIfNeeded(session, config) {
-    if (!session.refreshToken) return session;
-    const res = await fetch(
-      `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(
-        config.firebaseApiKey
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(
-          session.refreshToken
-        )}`,
-      }
-    );
-    if (!res.ok) return session;
-    const data = await res.json();
-    const updated = {
-      ...session,
-      token: data.id_token,
-      refreshToken: data.refresh_token || session.refreshToken,
-    };
-    saveSession(updated);
-    return updated;
-  },
-
-  async pushState(session, snapshot, config) {
-    firebaseDriver.assertConfig(config);
-    const activeSession = await firebaseDriver.refreshTokenIfNeeded(session, config);
-    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      config.firebaseProjectId
-    )}/databases/(default)/documents/users/${encodeURIComponent(
+  async pushState(session, snapshot, cloudConfig) {
+    firebaseDriver.assertConfig(cloudConfig);
+    const activeSession = await refreshFirebaseTokenIfPresent(session, cloudConfig);
+    const documentUrl = buildFirestoreStateUrl(
+      cloudConfig.firebaseProjectId,
       activeSession.uid
-    )}/pulsefi/state`;
-
+    );
     const updatedAt = new Date().toISOString();
-    const res = await fetch(docUrl, {
+
+    const patchResponse = await fetch(documentUrl, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -251,34 +192,39 @@ const firebaseDriver = {
       }),
     });
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err?.error?.message || 'Erro ao salvar estado no Firestore.');
+    if (!patchResponse.ok) {
+      const errorPayload = await patchResponse.json().catch(() => ({}));
+      throw new Error(
+        errorPayload?.error?.message || 'Erro ao salvar estado no Firestore.'
+      );
     }
+
     return updatedAt;
   },
 
-  async pullState(session, config) {
-    firebaseDriver.assertConfig(config);
-    const activeSession = await firebaseDriver.refreshTokenIfNeeded(session, config);
-    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      config.firebaseProjectId
-    )}/databases/(default)/documents/users/${encodeURIComponent(
+  async pullState(session, cloudConfig) {
+    firebaseDriver.assertConfig(cloudConfig);
+    const activeSession = await refreshFirebaseTokenIfPresent(session, cloudConfig);
+    const documentUrl = buildFirestoreStateUrl(
+      cloudConfig.firebaseProjectId,
       activeSession.uid
-    )}/pulsefi/state`;
+    );
 
-    const res = await fetch(docUrl, {
+    const getResponse = await fetch(documentUrl, {
       headers: { Authorization: `Bearer ${activeSession.token}` },
     });
 
-    if (res.status === 404) return null;
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err?.error?.message || 'Erro ao ler estado no Firestore.');
+    if (getResponse.status === 404) return null;
+    if (!getResponse.ok) {
+      const errorPayload = await getResponse.json().catch(() => ({}));
+      throw new Error(
+        errorPayload?.error?.message || 'Erro ao ler estado no Firestore.'
+      );
     }
 
-    const doc = await res.json();
-    const fields = doc.fields || {};
+    const firestoreDocument = await getResponse.json();
+    const fields = firestoreDocument.fields || {};
+
     return {
       subscriptions: fromFirestoreValue(fields.subscriptions) || [],
       usdRate: fromFirestoreValue(fields.usdRate),
@@ -288,95 +234,85 @@ const firebaseDriver = {
   },
 };
 
-/* ============================================================================
- * DRIVER 3: SUPABASE (GoTrue Auth REST + PostgREST)
- * ========================================================================== */
 const supabaseDriver = {
-  assertConfig(config) {
-    if (!config.supabaseUrl || !config.supabaseAnonKey) {
+  assertConfig(cloudConfig) {
+    const isConfigured =
+      Boolean(cloudConfig.supabaseUrl) && Boolean(cloudConfig.supabaseAnonKey);
+    if (!isConfigured) {
       throw new Error('Configure Supabase URL e Anon Key antes de conectar.');
     }
   },
 
-  cleanUrl(url) {
-    return url.replace(/\/+$/, '');
-  },
-
-  async signInWithEmail(email, password, config) {
-    supabaseDriver.assertConfig(config);
-    const base = supabaseDriver.cleanUrl(config.supabaseUrl);
-    const res = await fetch(`${base}/auth/v1/token?grant_type=password`, {
+  async signInWithEmail(email, password, cloudConfig) {
+    supabaseDriver.assertConfig(cloudConfig);
+    const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
+    const authResponse = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        apikey: config.supabaseAnonKey,
+        apikey: cloudConfig.supabaseAnonKey,
       },
       body: JSON.stringify({ email, password }),
     });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data?.error_description || data?.msg || 'Falha no login Supabase.');
+
+    const authPayload = await authResponse.json();
+    if (!authResponse.ok) {
+      throw new Error(
+        authPayload?.error_description || authPayload?.msg || 'Falha no login Supabase.'
+      );
     }
-    return {
-      uid: data.user.id,
-      email: data.user.email,
-      displayName: data.user.email.split('@')[0],
-      provider: 'supabase',
-      authMethod: 'email',
-      token: data.access_token,
-      refreshToken: data.refresh_token,
-    };
+
+    return buildSupabaseSession(authPayload);
   },
 
-  async signUpWithEmail(email, password, config) {
-    supabaseDriver.assertConfig(config);
-    const base = supabaseDriver.cleanUrl(config.supabaseUrl);
-    const res = await fetch(`${base}/auth/v1/signup`, {
+  async signUpWithEmail(email, password, cloudConfig) {
+    supabaseDriver.assertConfig(cloudConfig);
+    const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
+    const signupResponse = await fetch(`${baseUrl}/auth/v1/signup`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        apikey: config.supabaseAnonKey,
+        apikey: cloudConfig.supabaseAnonKey,
       },
       body: JSON.stringify({ email, password }),
     });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data?.error_description || data?.msg || 'Falha no cadastro Supabase.');
+
+    const signupPayload = await signupResponse.json();
+    if (!signupResponse.ok) {
+      throw new Error(
+        signupPayload?.error_description ||
+          signupPayload?.msg ||
+          'Falha no cadastro Supabase.'
+      );
     }
-    if (!data.access_token) {
+
+    if (!signupPayload.access_token) {
       throw new Error('Cadastro criado! Confirme seu e-mail para entrar.');
     }
-    return {
-      uid: data.user.id,
-      email: data.user.email,
-      displayName: data.user.email.split('@')[0],
-      provider: 'supabase',
-      authMethod: 'email',
-      token: data.access_token,
-      refreshToken: data.refresh_token,
-    };
+
+    return buildSupabaseSession(signupPayload);
   },
 
-  async signInWithGoogle(config) {
-    supabaseDriver.assertConfig(config);
-    const base = supabaseDriver.cleanUrl(config.supabaseUrl);
-    const redirectTo = encodeURIComponent(window.location.href.split('#')[0]);
+  async signInWithGoogle(cloudConfig) {
+    supabaseDriver.assertConfig(cloudConfig);
+    const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
+    const redirectTarget = encodeURIComponent(window.location.href.split('#')[0]);
     window.location.assign(
-      `${base}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`
+      `${baseUrl}/auth/v1/authorize?provider=google&redirect_to=${redirectTarget}`
     );
     return null;
   },
 
-  async pushState(session, snapshot, config) {
-    supabaseDriver.assertConfig(config);
-    const base = supabaseDriver.cleanUrl(config.supabaseUrl);
+  async pushState(session, snapshot, cloudConfig) {
+    supabaseDriver.assertConfig(cloudConfig);
+    const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
     const updatedAt = new Date().toISOString();
 
-    const res = await fetch(`${base}/rest/v1/pulsefi_states`, {
+    const upsertResponse = await fetch(`${baseUrl}/rest/v1/pulsefi_states`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        apikey: config.supabaseAnonKey,
+        apikey: cloudConfig.supabaseAnonKey,
         Authorization: `Bearer ${session.token}`,
         Prefer: 'resolution=merge-duplicates',
       },
@@ -389,91 +325,175 @@ const supabaseDriver = {
       }),
     });
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err?.message || 'Erro ao sincronizar com Supabase.');
+    if (!upsertResponse.ok) {
+      const errorPayload = await upsertResponse.json().catch(() => ({}));
+      throw new Error(errorPayload?.message || 'Erro ao sincronizar com Supabase.');
     }
+
     return updatedAt;
   },
 
-  async pullState(session, config) {
-    supabaseDriver.assertConfig(config);
-    const base = supabaseDriver.cleanUrl(config.supabaseUrl);
-    const res = await fetch(
-      `${base}/rest/v1/pulsefi_states?user_id=eq.${encodeURIComponent(
-        session.uid
-      )}&select=*`,
-      {
-        headers: {
-          apikey: config.supabaseAnonKey,
-          Authorization: `Bearer ${session.token}`,
-        },
-      }
-    );
+  async pullState(session, cloudConfig) {
+    supabaseDriver.assertConfig(cloudConfig);
+    const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
+    const queryUrl = `${baseUrl}/rest/v1/pulsefi_states?user_id=eq.${encodeURIComponent(
+      session.uid
+    )}&select=*`;
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err?.message || 'Erro ao buscar dados do Supabase.');
+    const selectResponse = await fetch(queryUrl, {
+      headers: {
+        apikey: cloudConfig.supabaseAnonKey,
+        Authorization: `Bearer ${session.token}`,
+      },
+    });
+
+    if (!selectResponse.ok) {
+      const errorPayload = await selectResponse.json().catch(() => ({}));
+      throw new Error(errorPayload?.message || 'Erro ao buscar dados do Supabase.');
     }
 
-    const rows = await res.json();
-    const row = rows?.[0];
-    if (!row) return null;
+    const stateRows = await selectResponse.json();
+    const stateRow = stateRows?.[0];
+    if (!stateRow) return null;
 
     return {
-      subscriptions: row.subscriptions || [],
-      usdRate: row.usd_rate,
-      monthlyBudget: row.monthly_budget,
-      updatedAt: row.updated_at,
+      subscriptions: stateRow.subscriptions || [],
+      usdRate: stateRow.usd_rate,
+      monthlyBudget: stateRow.monthly_budget,
+      updatedAt: stateRow.updated_at,
     };
   },
 };
 
-const DRIVERS = {
-  local: localDriver,
+const CLOUD_DRIVERS = {
+  local: localSandboxDriver,
   firebase: firebaseDriver,
   supabase: supabaseDriver,
 };
 
-/**
- * Resolve sessão retornada por redirect OAuth do Supabase no hash da URL (`#access_token=...`).
- */
-export async function consumeOAuthRedirectSession(config) {
-  if (!window.location.hash.includes('access_token=')) return null;
+/* ============================================================================
+ * Internal serialization and transport helpers
+ * ========================================================================== */
 
-  const params = new URLSearchParams(window.location.hash.slice(1));
-  const accessToken = params.get('access_token');
-  const refreshToken = params.get('refresh_token');
-  if (!accessToken || !config.supabaseUrl || !config.supabaseAnonKey) return null;
+function trimTrailingSlashes(rawUrl) {
+  return rawUrl.replace(/\/+$/, '');
+}
 
-  const base = supabaseDriver.cleanUrl(config.supabaseUrl);
-  const res = await fetch(`${base}/auth/v1/user`, {
-    headers: {
-      apikey: config.supabaseAnonKey,
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!res.ok) return null;
-  const user = await res.json();
-
-  window.history.replaceState(
-    null,
-    '',
-    window.location.pathname + window.location.search
-  );
-
+function buildSupabaseSession(authPayload) {
   return {
-    uid: user.id,
-    email: user.email,
-    displayName: user.user_metadata?.full_name || user.email.split('@')[0],
+    uid: authPayload.user.id,
+    email: authPayload.user.email,
+    displayName: authPayload.user.email.split('@')[0],
     provider: 'supabase',
-    authMethod: 'google',
-    token: accessToken,
-    refreshToken,
+    authMethod: 'email',
+    token: authPayload.access_token,
+    refreshToken: authPayload.refresh_token,
   };
 }
 
-export function getCloudDriver(providerId) {
-  return DRIVERS[providerId] || localDriver;
+function buildFirestoreStateUrl(projectId, userId) {
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/(default)/documents/users/${encodeURIComponent(userId)}/pulsefi/state`;
+}
+
+async function executeFirebaseAuthRequest(
+  operation,
+  email,
+  password,
+  apiKey,
+  fallbackErrorMessage
+) {
+  const endpoint = `https://identitytoolkit.googleapis.com/v1/accounts:${operation}?key=${encodeURIComponent(
+    apiKey
+  )}`;
+  const authResponse = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, returnSecureToken: true }),
+  });
+
+  const authPayload = await authResponse.json();
+  if (!authResponse.ok) {
+    throw new Error(authPayload?.error?.message || fallbackErrorMessage);
+  }
+
+  return {
+    uid: authPayload.localId,
+    email: authPayload.email,
+    displayName: authPayload.displayName || authPayload.email.split('@')[0],
+    provider: 'firebase',
+    authMethod: 'email',
+    token: authPayload.idToken,
+    refreshToken: authPayload.refreshToken,
+  };
+}
+
+async function refreshFirebaseTokenIfPresent(session, cloudConfig) {
+  if (!session.refreshToken) return session;
+
+  const tokenResponse = await fetch(
+    `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(
+      cloudConfig.firebaseApiKey
+    )}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(
+        session.refreshToken
+      )}`,
+    }
+  );
+
+  if (!tokenResponse.ok) return session;
+
+  const tokenPayload = await tokenResponse.json();
+  const refreshedSession = {
+    ...session,
+    token: tokenPayload.id_token,
+    refreshToken: tokenPayload.refresh_token || session.refreshToken,
+  };
+  saveSession(refreshedSession);
+  return refreshedSession;
+}
+
+function toFirestoreValue(plainValue) {
+  const isNullish = plainValue === null || plainValue === undefined;
+  if (isNullish) return { nullValue: null };
+  if (typeof plainValue === 'boolean') return { booleanValue: plainValue };
+  if (typeof plainValue === 'number') return { doubleValue: plainValue };
+  if (typeof plainValue === 'string') return { stringValue: plainValue };
+  if (Array.isArray(plainValue)) {
+    return { arrayValue: { values: plainValue.map(toFirestoreValue) } };
+  }
+  if (typeof plainValue === 'object') {
+    const mappedFields = {};
+    for (const [fieldKey, fieldVal] of Object.entries(plainValue)) {
+      mappedFields[fieldKey] = toFirestoreValue(fieldVal);
+    }
+    return { mapValue: { fields: mappedFields } };
+  }
+  return { stringValue: String(plainValue) };
+}
+
+function fromFirestoreValue(firestoreValue) {
+  if (!firestoreValue || 'nullValue' in firestoreValue) return null;
+  if ('booleanValue' in firestoreValue) return firestoreValue.booleanValue;
+  if ('integerValue' in firestoreValue) return Number(firestoreValue.integerValue);
+  if ('doubleValue' in firestoreValue) return Number(firestoreValue.doubleValue);
+  if ('stringValue' in firestoreValue) return firestoreValue.stringValue;
+  if ('timestampValue' in firestoreValue) return firestoreValue.timestampValue;
+  if ('arrayValue' in firestoreValue) {
+    return (firestoreValue.arrayValue.values || []).map(fromFirestoreValue);
+  }
+  if ('mapValue' in firestoreValue) {
+    const plainObject = {};
+    for (const [fieldKey, fieldVal] of Object.entries(
+      firestoreValue.mapValue.fields || {}
+    )) {
+      plainObject[fieldKey] = fromFirestoreValue(fieldVal);
+    }
+    return plainObject;
+  }
+  return null;
 }
