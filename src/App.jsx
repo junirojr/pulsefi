@@ -36,6 +36,7 @@ import { UpcomingBillsCard } from './components/UpcomingBillsCard';
 import { SubscriptionFilters } from './components/SubscriptionFilters';
 import { SubscriptionRow } from './components/SubscriptionRow';
 import { OnboardingGuide } from './components/OnboardingGuide';
+import { GuestModeBanner } from './components/GuestModeBanner';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Toast } from './components/Toast';
 
@@ -392,6 +393,13 @@ export default function App() {
       />
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-28 lg:pb-12">
+        {!cloudAuth.session && (
+          <GuestModeBanner
+            onOpenAccountModal={() =>
+              setCloudModalState({ isOpen: true, tab: 'cloud' })
+            }
+          />
+        )}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           <aside
             aria-label="Resumo financeiro e distribuição"
