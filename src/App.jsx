@@ -44,6 +44,7 @@ const CashflowProjectionCard = lazy(() =>
 );
 const SubscriptionModal = lazy(() => import('./components/SubscriptionModal'));
 const CloudAccountModal = lazy(() => import('./components/CloudAccountModal'));
+const PrivacyPolicyModal = lazy(() => import('./components/PrivacyPolicyModal'));
 
 /**
  * Top-level view orchestrator for PulseFi.
@@ -121,6 +122,7 @@ export default function App() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSub, setEditingSub] = useState(null);
+  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [cloudModalState, setCloudModalState] = useState({
     isOpen: false,
     tab: 'cloud',
@@ -386,10 +388,17 @@ export default function App() {
               </div>
               <div>
                 <p className="text-neutral-300 font-medium text-[11px]">
-                  PWA Offline + Backup JSON
+                  Privacidade &amp; LGPD
                 </p>
                 <p className="text-[10px] text-neutral-500">
-                  Instalável no celular/desktop com backup portátil no menu Dados.
+                  Sem rastreadores.{' '}
+                  <button
+                    type="button"
+                    onClick={() => setIsPrivacyOpen(true)}
+                    className="text-emerald-400 hover:text-emerald-300 underline"
+                  >
+                    Ler Política de Privacidade
+                  </button>
                 </p>
               </div>
             </div>
@@ -505,6 +514,16 @@ export default function App() {
             cloudAuth={cloudAuth}
             alerts={alerts}
             onShowToast={showToast}
+            onOpenPrivacyPolicy={() => setIsPrivacyOpen(true)}
+          />
+        </Suspense>
+      )}
+
+      {isPrivacyOpen && (
+        <Suspense fallback={null}>
+          <PrivacyPolicyModal
+            isOpen={isPrivacyOpen}
+            onClose={() => setIsPrivacyOpen(false)}
           />
         </Suspense>
       )}

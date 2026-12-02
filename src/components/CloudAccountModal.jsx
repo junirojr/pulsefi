@@ -11,6 +11,7 @@ import {
   AlertCircle,
   KeyRound,
   Send,
+  Trash2,
 } from 'lucide-react';
 import { CLOUD_PROVIDERS } from '../domain/constants';
 import { isManagedCloudBuild } from '../services/cloudSyncService';
@@ -26,6 +27,7 @@ export function CloudAccountModal({
   cloudAuth,
   alerts,
   onShowToast,
+  onOpenPrivacyPolicy,
 }) {
   const [activeTab, setActiveTab] = useState(initialTab);
 
@@ -119,6 +121,8 @@ export function CloudAccountModal({
             onSignInWithGoogle={cloudAuth.signInWithGoogle}
             onSignOut={cloudAuth.signOut}
             onSyncNow={cloudAuth.syncNow}
+            onDeleteAccountAndData={cloudAuth.deleteAccountAndData}
+            onOpenPrivacyPolicy={onOpenPrivacyPolicy}
             onShowToast={onShowToast}
           />
         )}
@@ -154,17 +158,28 @@ function CloudTab({
   onSignInWithGoogle,
   onSignOut,
   onSyncNow,
+  onDeleteAccountAndData,
+  onOpenPrivacyPolicy,
   onShowToast,
 }) {
   const [authMode, setAuthMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [acceptedPrivacyPolicy, setAcceptedPrivacyPolicy] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [showProviderKeys, setShowProviderKeys] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
 
   const handleAuthSubmit = async (formEvent) => {
     formEvent.preventDefault();
     setErrorMessage(null);
+
+    const requiresConsent = authMode === 'signup' && !acceptedPrivacyPolicy;
+    if (requiresConsent) {
+      setErrorMessage('Aceite a Política de Privacidade para criar sua conta.');
+      return;
+    }
+
     try {
       const authResult = await onSignInWithEmail(
         email,
@@ -174,8 +189,20 @@ function CloudTab({
       onShowToast(resolvePostLoginToast(authResult.action));
       setEmail('');
       setPassword('');
+      setAcceptedPrivacyPolicy(false);
     } catch (authError) {
       setErrorMessage(authError.message || 'Falha na autenticação.');
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    setErrorMessage(null);
+    try {
+      const deletionResult = await onDeleteAccountAndData();
+      setIsConfirmingDelete(false);
+      onShowToast(resolveAccountDeletionToast(deletionResult.deletedAuthAccount));
+    } catch (deleteError) {
+      setErrorMessage(deleteError.message || 'Erro ao excluir dados da conta.');
     }
   };
 
@@ -418,6 +445,46 @@ function CloudTab({
               Sincronizar
             </button>
           </div>
+
+          {/* LGPD Art. 18, VI — Right to erasure */}
+          <div className="pt-2.5 border-t border-white/[0.06]">
+            {!isConfirmingDelete && (
+              <button
+                type="button"
+                onClick={() => setIsConfirmingDelete(true)}
+                className="text-[11px] text-rose-400/90 hover:text-rose-300 flex items-center gap-1.5 font-medium transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                Excluir dados da nuvem e encerrar conta (LGPD)
+              </button>
+            )}
+
+            {isConfirmingDelete && (
+              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 space-y-2">
+                <p className="text-[11px] text-rose-200 leading-relaxed">
+                  Isso apaga definitivamente suas assinaturas da nuvem e limpa este
+                  dispositivo. Deseja continuar?
+                </p>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsConfirmingDelete(false)}
+                    className="min-h-[32px] px-2.5 py-1 rounded-md text-[11px] text-neutral-300 hover:text-white"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isAuthLoading}
+                    onClick={handleConfirmDeleteAccount}
+                    className="min-h-[32px] px-3 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold disabled:opacity-50"
+                  >
+                    Confirmar exclusão
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -488,6 +555,35 @@ function CloudTab({
                   onChange={(changeEvent) => setPassword(changeEvent.target.value)}
                   className="w-full min-h-[40px] bg-neutral-950 border border-white/10 rounded-lg py-2 px-3 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/40"
                 />
+              </div>
+            )}
+
+            {authMode === 'signup' && (
+              <div className="flex items-start gap-2 pt-1">
+                <input
+                  id="cloud-lgpd-consent"
+                  type="checkbox"
+                  required
+                  checked={acceptedPrivacyPolicy}
+                  onChange={(changeEvent) =>
+                    setAcceptedPrivacyPolicy(changeEvent.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-white/20 bg-neutral-950 text-emerald-500 focus:ring-emerald-500"
+                />
+                <label
+                  htmlFor="cloud-lgpd-consent"
+                  className="text-[11px] text-neutral-400 leading-snug"
+                >
+                  Li e concordo com a{' '}
+                  <button
+                    type="button"
+                    onClick={onOpenPrivacyPolicy}
+                    className="text-emerald-400 hover:text-emerald-300 underline font-medium"
+                  >
+                    Política de Privacidade (LGPD)
+                  </button>
+                  .
+                </label>
               </div>
             )}
 
@@ -861,4 +957,11 @@ function resolveBrowserToggleButtonLabel(isActive) {
 function resolveSendEmailButtonLabel(isSendingEmail) {
   if (isSendingEmail) return 'Enviando...';
   return 'Enviar Resumo por E-mail Agora';
+}
+
+function resolveAccountDeletionToast(deletedAuthAccount) {
+  if (deletedAuthAccount) {
+    return 'Conta e dados excluídos definitivamente da nuvem e do dispositivo.';
+  }
+  return 'Dados excluídos da nuvem e deste dispositivo.';
 }
