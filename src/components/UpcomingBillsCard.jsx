@@ -94,7 +94,7 @@ export function UpcomingBillsCard({ upcoming, onMarkAsPaid }) {
 
         {!hasUpcoming && (
           <p className="text-xs text-neutral-400 leading-relaxed font-normal">
-            Nenhum débito programado para os próximos 7 dias.
+            Quando um plano estiver perto de vencer, ele aparece aqui para evitar surpresas no cartão.
           </p>
         )}
       </div>

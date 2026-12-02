@@ -23,6 +23,7 @@ import { isManagedCloudBuild } from '../services/cloudSyncService';
 export function CloudAccountModal({
   isOpen,
   initialTab = 'cloud',
+  initialAuthMode = 'login',
   onClose,
   cloudAuth,
   alerts,
@@ -111,6 +112,7 @@ export function CloudAccountModal({
 
         {activeTab === 'cloud' && (
           <CloudTab
+            initialAuthMode={initialAuthMode}
             cloudConfig={cloudAuth.cloudConfig}
             onUpdateCloudConfig={cloudAuth.updateCloudConfig}
             session={cloudAuth.session}
@@ -148,6 +150,7 @@ export function CloudAccountModal({
 export default CloudAccountModal;
 
 function CloudTab({
+  initialAuthMode = 'login',
   cloudConfig,
   onUpdateCloudConfig,
   session,
@@ -162,7 +165,11 @@ function CloudTab({
   onOpenPrivacyPolicy,
   onShowToast,
 }) {
-  const [authMode, setAuthMode] = useState('login');
+  const [authMode, setAuthMode] = useState(initialAuthMode);
+
+  useEffect(() => {
+    setAuthMode(initialAuthMode);
+  }, [initialAuthMode]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [acceptedPrivacyPolicy, setAcceptedPrivacyPolicy] = useState(false);

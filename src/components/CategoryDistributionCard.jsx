@@ -101,8 +101,8 @@ export function CategoryDistributionCard({ breakdown, monthlyTotal, sectionRef }
       )}
 
       {!hasCategories && (
-        <div className="py-6 text-center text-xs text-neutral-500">
-          Sem registros ativos para cálculo de distribuição.
+        <div className="py-5 px-2 text-center text-xs text-neutral-400 leading-relaxed">
+          Mostra onde está a maior fatia dos seus gastos (Streaming, Software, Academia ou categorias que você criar).
         </div>
       )}
     </section>
