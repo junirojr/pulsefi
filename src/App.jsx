@@ -72,6 +72,7 @@ export default function App() {
   const { monthlyBudget, updateBudget, resetBudget } = useMonthlyBudget();
   const { canInstall: canInstallPwa, promptInstall } = usePwaInstall();
   const { toast, showToast, dismissToast } = useToast();
+  const alerts = useAlerts(subscriptions, usdRate);
 
   const handleApplyRemoteState = useCallback(
     (remoteSnapshot) => {
@@ -93,14 +94,25 @@ export default function App() {
     [replaceAll, setUsdRate, updateBudget]
   );
 
+  const handleClearLocalSessionState = useCallback(() => {
+    resetToDemo();
+    resetRate();
+    resetBudget();
+    alerts.resetAlertPrefs();
+    setActiveWorkspace('ALL');
+    setActiveCategory('ALL');
+    setSearchQuery('');
+    setIsModalOpen(false);
+    setEditingSub(null);
+  }, [resetToDemo, resetRate, resetBudget, alerts.resetAlertPrefs]);
+
   const cloudAuth = useCloudAuthSync({
     subscriptions,
     usdRate,
     monthlyBudget,
     onApplyRemoteState: handleApplyRemoteState,
+    onClearLocalSessionState: handleClearLocalSessionState,
   });
-
-  const alerts = useAlerts(subscriptions, usdRate);
 
   const [activeWorkspace, setActiveWorkspace] = useState('ALL');
   const [activeCategory, setActiveCategory] = useState('ALL');

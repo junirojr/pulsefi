@@ -118,6 +118,7 @@ export function SubscriptionModal({
               ref={nameInputRef}
               type="text"
               required
+              maxLength={80}
               value={formData.name}
               onChange={(changeEvent) =>
                 updateField('name', changeEvent.target.value)
@@ -144,6 +145,7 @@ export function SubscriptionModal({
                   id="sub-form-price"
                   type="number"
                   min="0.01"
+                  max="10000000"
                   step="0.01"
                   required
                   value={formData.price}
@@ -288,6 +290,7 @@ export function SubscriptionModal({
               <input
                 id="sub-form-cardmeta"
                 type="text"
+                maxLength={50}
                 value={formData.cardMeta}
                 onChange={(changeEvent) =>
                   updateField('cardMeta', changeEvent.target.value)
