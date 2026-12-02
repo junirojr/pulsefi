@@ -13,8 +13,10 @@ import {
   calculateCategoryBreakdown,
   calculateFinancialMetrics,
   filterAndSortSubscriptions,
+  getOffsetDate,
   normalizeSubscription,
 } from './domain/subscriptions';
+import { DEFAULT_PAYMENT_METHOD } from './domain/constants';
 import { formatCurrency, formatRateBR, formatShortDate } from './domain/formatters';
 import {
   exportBackupToJson,
@@ -37,6 +39,7 @@ import { SubscriptionFilters } from './components/SubscriptionFilters';
 import { SubscriptionRow } from './components/SubscriptionRow';
 import { OnboardingGuide } from './components/OnboardingGuide';
 import { GuestModeBanner } from './components/GuestModeBanner';
+import { WelcomeHeroChecklist } from './components/WelcomeHeroChecklist';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Toast } from './components/Toast';
 
@@ -118,6 +121,7 @@ export default function App() {
     setIsModalOpen(false);
     setEditingSub(null);
     setPresetService(null);
+    setHasDismissedWelcome(false);
   }, [
     clearAll,
     clearCustomCategories,
@@ -144,12 +148,14 @@ export default function App() {
   const [editingSub, setEditingSub] = useState(null);
   const [presetService, setPresetService] = useState(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [hasDismissedWelcome, setHasDismissedWelcome] = useState(false);
   const [emailRedirectStatus, setEmailRedirectStatus] = useState(() =>
     inspectAuthRedirectStatus()
   );
   const [cloudModalState, setCloudModalState] = useState({
     isOpen: false,
     tab: 'cloud',
+    authMode: 'login',
   });
 
   const searchInputRef = useRef(null);
@@ -251,6 +257,41 @@ export default function App() {
       showToast(`Categoria "${created.label}" criada.`);
     }
     return created;
+  };
+
+  const applyCatalogSelection = (selectedServices) => {
+    if (!Array.isArray(selectedServices) || selectedServices.length === 0) return;
+
+    const importedSubscriptions = selectedServices.map((service, index) =>
+      normalizeSubscription({
+        id: `catalog_${Date.now()}_${index}`,
+        name: service.name,
+        price: service.price,
+        currency: service.currency,
+        cycle: service.cycle,
+        category: service.category,
+        workspace: 'Pessoal',
+        dueDate: getOffsetDate(7 + index * 3),
+        cardMeta: DEFAULT_PAYMENT_METHOD,
+      })
+    );
+    replaceAll(importedSubscriptions);
+  };
+
+  const handleCreateAccountWithServices = (selectedServices) => {
+    applyCatalogSelection(selectedServices);
+    setHasDismissedWelcome(true);
+    setCloudModalState({ isOpen: true, tab: 'cloud', authMode: 'signup' });
+  };
+
+  const handleTryGuestWithServices = (selectedServices) => {
+    applyCatalogSelection(selectedServices);
+    setHasDismissedWelcome(true);
+    if (selectedServices.length > 0) {
+      showToast(
+        `${selectedServices.length} assinatura(s) adicionada(s)! Crie uma conta para salvar na nuvem.`
+      );
+    }
   };
 
   const handleMarkAsPaid = (subscription) => {
@@ -357,6 +398,10 @@ export default function App() {
   const hasVisibleSubscriptions = filteredSubscriptions.length > 0;
   const hasActiveAlerts =
     alerts.alertSummary.count > 0 || alerts.alertPrefs.browserEnabled;
+  const showWelcomeHero =
+    !cloudAuth.session &&
+    subscriptions.length === 0 &&
+    !hasDismissedWelcome;
 
   return (
     <div className="bg-neutral-950 text-neutral-200 min-h-screen flex flex-col antialiased selection:bg-neutral-700 selection:text-white">
@@ -393,14 +438,28 @@ export default function App() {
       />
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-28 lg:pb-12">
-        {!cloudAuth.session && (
+        {showWelcomeHero && (
+          <WelcomeHeroChecklist
+            usdRate={usdRate}
+            onCreateAccountWithServices={handleCreateAccountWithServices}
+            onTryGuestWithServices={handleTryGuestWithServices}
+            onOpenLogin={() =>
+              setCloudModalState({ isOpen: true, tab: 'cloud', authMode: 'login' })
+            }
+            onSkipToDashboard={() => setHasDismissedWelcome(true)}
+          />
+        )}
+
+        {!showWelcomeHero && !cloudAuth.session && (
           <GuestModeBanner
             onOpenAccountModal={() =>
-              setCloudModalState({ isOpen: true, tab: 'cloud' })
+              setCloudModalState({ isOpen: true, tab: 'cloud', authMode: 'signup' })
             }
           />
         )}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+        {!showWelcomeHero && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           <aside
             aria-label="Resumo financeiro e distribuição"
             className="lg:col-span-4 space-y-5 sm:space-y-6"
@@ -545,7 +604,8 @@ export default function App() {
               </div>
             )}
           </section>
-        </div>
+          </div>
+        )}
       </main>
 
       <MobileBottomNav
@@ -578,6 +638,7 @@ export default function App() {
           <CloudAccountModal
             isOpen={cloudModalState.isOpen}
             initialTab={cloudModalState.tab}
+            initialAuthMode={cloudModalState.authMode || 'login'}
             onClose={() =>
               setCloudModalState((previous) => ({ ...previous, isOpen: false }))
             }

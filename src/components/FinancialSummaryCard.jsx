@@ -71,6 +71,11 @@ export function FinancialSummaryCard({
             </p>
             <span className="text-xs text-neutral-500">/mês</span>
           </div>
+          {metrics.count === 0 && (
+            <p className="text-[11px] text-neutral-500 mt-1 leading-relaxed max-w-[210px]">
+              Soma todas as suas assinaturas mensais e anuais (já convertendo US$ → R$).
+            </p>
+          )}
         </div>
         <div className="text-right">
           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full sm:rounded text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
