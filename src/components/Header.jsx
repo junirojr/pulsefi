@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Search,
   ArrowDownToLine,
-  RotateCcw,
   Plus,
   ChevronsUpDown,
   Briefcase,
@@ -40,7 +39,6 @@ export function Header({
   onExportCsv,
   onExportJson,
   onTriggerImportJson,
-  onRequestResetDemo,
   onOpenAddModal,
   canInstallPwa,
   onInstallPwa,
@@ -333,16 +331,6 @@ export function Header({
             <span className="hidden md:inline max-w-[90px] truncate">
               {cloudButtonLabel}
             </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onRequestResetDemo}
-            aria-label="Restaurar dados de demonstração"
-            title="Restaurar dados demo"
-            className="min-h-[38px] min-w-[38px] sm:h-8 sm:w-8 sm:min-h-0 sm:min-w-0 rounded-lg bg-neutral-900 border border-white/[0.08] hover:bg-neutral-850 hover:border-white/20 active:scale-[0.98] transition-all text-neutral-400 hover:text-neutral-200 flex items-center justify-center"
-          >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
 
           {canInstallPwa && (
