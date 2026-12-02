@@ -1,0 +1,103 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection path: /users/{userId}/pulsefi
+// Document ID: state (single state document per authenticated user)
+// Fields:
+//   - subscriptions: list (required, max 500 items) - User subscription items
+//   - usdRate: number (required, > 0 and <= 1000000) - USD to BRL exchange rate
+//   - monthlyBudget: number | null (required key, null or > 0 and <= 1000000000) - Monthly budget cap in BRL
+//   - updatedAt: timestamp | string (required, Firestore timestamp or ISO 8601 datetime string, 19-40 chars) - Last sync time
+//
+// All other paths in Firestore are denied by default.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if authenticated user owns the resource path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that a list is a list and enforces max size limits
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    // Validate a positive finite number within an upper bound
+    function isPositiveNumber(val, maxVal) {
+      return val is number && val > 0 && val <= maxVal;
+    }
+
+    // Validate bounded ISO 8601 datetime string format (YYYY-MM-DDTHH:MM:SS[.sss][Z|+HH:MM])
+    function isValidIsoDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() >= 19 &&
+        dateStr.size() <= 40 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?$");
+    }
+
+    // Validate updatedAt as either a Firestore timestamp or ISO 8601 string
+    function isValidUpdatedAt(val) {
+      return val is timestamp || isValidIsoDateString(val);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in both create and update)
+    // ===============================================================
+
+    function isValidPulseFiState(data) {
+      let allowedFields = ['subscriptions', 'usdRate', 'monthlyBudget', 'updatedAt'];
+
+      return hasRequiredFields(allowedFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isValidList(data.subscriptions, 500) &&
+        isPositiveNumber(data.usdRate, 1000000) &&
+        (data.monthlyBudget == null || isPositiveNumber(data.monthlyBudget, 1000000000)) &&
+        isValidUpdatedAt(data.updatedAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Single state document per user: /users/{userId}/pulsefi/state
+    match /users/{userId}/pulsefi/state {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidPulseFiState(request.resource.data);
+      allow update: if isOwner(userId) && isValidPulseFiState(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

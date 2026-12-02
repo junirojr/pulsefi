@@ -7,10 +7,44 @@ export const STORAGE_KEYS = {
   SUBSCRIPTIONS: 'subtrack_subscriptions_v2',
   USD_RATE: 'pulsefi_usd_rate_v1',
   MONTHLY_BUDGET: 'pulsefi_monthly_budget_v1',
+  AUTH_SESSION: 'pulsefi_auth_session_v1',
+  CLOUD_CONFIG: 'pulsefi_cloud_config_v1',
+  ALERT_PREFS: 'pulsefi_alert_prefs_v1',
+  LAST_NOTIFIED: 'pulsefi_last_notified_v1',
 };
 
 export const DEFAULT_USD_RATE = 5.80;
 export const DEFAULT_MONTHLY_BUDGET = 400.00;
+
+export const CLOUD_PROVIDERS = [
+  {
+    id: 'local',
+    label: 'Modo Local / Sandbox',
+    description: 'Funciona offline no navegador sem chaves externas.',
+  },
+  {
+    id: 'firebase',
+    label: 'Firebase (Auth + Firestore)',
+    description: 'Conecte seu projeto Firebase via API Key e Project ID.',
+  },
+  {
+    id: 'supabase',
+    label: 'Supabase (Auth + Postgres)',
+    description: 'Conecte sua URL e Anon Key do Supabase.',
+  },
+];
+
+export const DEFAULT_ALERT_PREFS = {
+  browserEnabled: false,
+  daysBefore: 7,
+  emailEnabled: false,
+  emailAddress: '',
+  emailDriver: 'webhook', // 'webhook' | 'emailjs'
+  webhookUrl: '',
+  emailjsServiceId: '',
+  emailjsTemplateId: '',
+  emailjsPublicKey: '',
+};
 
 export const CATEGORIES = [
   { id: 'Streaming', label: 'Streaming', color: '#f43f5e', iconName: 'Play' },

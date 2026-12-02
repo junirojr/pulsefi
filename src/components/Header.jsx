@@ -14,6 +14,8 @@ import {
   DollarSign,
   RefreshCw,
   Smartphone,
+  Cloud,
+  Bell,
 } from 'lucide-react';
 import { WORKSPACES } from '../domain/constants';
 import { formatRateBR } from '../domain/formatters';
@@ -42,6 +44,10 @@ export function Header({
   onOpenAddModal,
   canInstallPwa,
   onInstallPwa,
+  cloudSession,
+  syncStatus,
+  hasActiveAlerts,
+  onOpenCloudModal,
 }) {
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
   const [isBackupMenuOpen, setIsBackupMenuOpen] = useState(false);
@@ -274,6 +280,42 @@ export function Header({
               </div>
             )}
           </div>
+
+          <button
+            onClick={() => onOpenCloudModal('alerts')}
+            title="Configurar notificações e alertas por e-mail"
+            className="relative h-8 w-8 rounded-lg bg-neutral-900 border border-white/[0.08] hover:bg-neutral-850 hover:border-white/20 active:scale-[0.98] transition-all text-neutral-400 hover:text-white flex items-center justify-center"
+          >
+            <Bell className="w-3.5 h-3.5" />
+            {hasActiveAlerts && (
+              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-400" />
+            )}
+          </button>
+
+          <button
+            onClick={() => onOpenCloudModal('cloud')}
+            title={
+              cloudSession
+                ? `Conectado como ${cloudSession.email}`
+                : 'Entrar e sincronizar na nuvem'
+            }
+            className="h-8 px-2.5 rounded-lg bg-neutral-900 border border-white/[0.08] hover:bg-neutral-850 hover:border-white/20 active:scale-[0.98] transition-all text-xs font-medium text-neutral-300 hover:text-white flex items-center gap-1.5"
+          >
+            <Cloud
+              className={`w-3.5 h-3.5 ${
+                syncStatus === 'synced'
+                  ? 'text-emerald-400'
+                  : syncStatus === 'syncing'
+                  ? 'text-amber-400 animate-pulse'
+                  : syncStatus === 'error'
+                  ? 'text-rose-400'
+                  : 'text-neutral-400'
+              }`}
+            />
+            <span className="hidden md:inline max-w-[90px] truncate">
+              {cloudSession ? cloudSession.displayName : 'Nuvem'}
+            </span>
+          </button>
 
           <button
             onClick={onResetDemo}
