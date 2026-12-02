@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Plus,
   Sparkles,
   UserCircle2,
   Target,
   CheckCircle2,
+  Check,
 } from 'lucide-react';
 import { getQuickStartServices } from '../domain/serviceCatalog';
 import { formatCurrency } from '../domain/formatters';
@@ -15,13 +16,39 @@ import { formatCurrency } from '../domain/formatters';
  */
 export function OnboardingGuide({
   isAuthenticated,
-  hasBudget,
+  monthlyBudget,
   onOpenAddModal,
   onQuickAddService,
   onOpenAccountModal,
-  onSetQuickBudget,
+  onUpdateBudget,
 }) {
   const quickServices = getQuickStartServices();
+  const hasBudget = Boolean(monthlyBudget && monthlyBudget > 0);
+  const [isEditingBudget, setIsEditingBudget] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState(() =>
+    resolveInitialBudgetDraft(monthlyBudget)
+  );
+
+  const handleOpenBudgetEditor = () => {
+    setBudgetDraft(resolveInitialBudgetDraft(monthlyBudget));
+    setIsEditingBudget(true);
+  };
+
+  const handleSubmitBudget = (formEvent) => {
+    formEvent.preventDefault();
+    const numericBudget = parseFloat(String(budgetDraft).replace(',', '.'));
+    const isValidBudget = !isNaN(numericBudget) && numericBudget > 0;
+    if (!isValidBudget) return;
+
+    onUpdateBudget(numericBudget);
+    setIsEditingBudget(false);
+  };
+
+  const handleRemoveBudget = () => {
+    onUpdateBudget(null);
+    setBudgetDraft('');
+    setIsEditingBudget(false);
+  };
 
   return (
     <section
@@ -55,11 +82,36 @@ export function OnboardingGuide({
         </button>
       </div>
 
-      {/* Step 1: Quick-start service chips */}
+      {/* Step 1: Create account / Sign in */}
+      <div className="p-4 rounded-lg bg-neutral-950/70 border border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <StepNumberBadge stepNumber={1} isCompleted={isAuthenticated} />
+            <p className="text-xs font-semibold text-white">
+              Crie sua conta ou faça login
+            </p>
+          </div>
+          <p className="text-[11px] text-neutral-400 pl-7">
+            {resolveAccountStepDescription(isAuthenticated)}
+          </p>
+        </div>
+        <div className="pl-7 sm:pl-0 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenAccountModal}
+            className="min-h-[38px] px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-neutral-950 font-semibold text-xs inline-flex items-center gap-1.5 transition-all shadow-sm"
+          >
+            <UserCircle2 className="w-4 h-4" aria-hidden="true" />
+            {resolveAccountStepButtonLabel(isAuthenticated)}
+          </button>
+        </div>
+      </div>
+
+      {/* Step 2: Quick-start service chips */}
       <div className="p-3.5 rounded-lg bg-neutral-950/70 border border-white/[0.06] space-y-2.5">
         <div className="flex items-center gap-2">
-          <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-semibold flex items-center justify-center shrink-0">
-            1
+          <span className="w-5 h-5 rounded-full bg-white/10 text-neutral-300 text-[11px] font-semibold flex items-center justify-center shrink-0">
+            2
           </span>
           <p className="text-xs font-medium text-white">
             Escolha um serviço popular (já vem preenchido) ou cadastre o seu
@@ -83,55 +135,84 @@ export function OnboardingGuide({
         </div>
       </div>
 
-      {/* Steps 2 and 3 side by side */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="p-3.5 rounded-lg bg-neutral-950/70 border border-white/[0.06] flex flex-col justify-between gap-3">
+      {/* Step 3: Monthly budget (optional) */}
+      <div className="p-3.5 rounded-lg bg-neutral-950/70 border border-white/[0.06] space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <StepNumberBadge stepNumber={2} isCompleted={hasBudget} />
+              <StepNumberBadge stepNumber={3} isCompleted={hasBudget} />
               <p className="text-xs font-medium text-white">
                 Defina um teto mensal (opcional)
               </p>
             </div>
             <p className="text-[11px] text-neutral-400 pl-7">
-              Receba alertas visuais no painel quando seus gastos chegarem perto do limite.
+              {resolveBudgetStepDescription(hasBudget, monthlyBudget)}
             </p>
           </div>
-          <div className="pl-7">
-            <button
-              type="button"
-              onClick={onSetQuickBudget}
-              className="min-h-[34px] px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-white/10 text-[11px] font-medium text-neutral-200 hover:text-white inline-flex items-center gap-1.5 transition-colors"
-            >
-              <Target className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-              {resolveBudgetStepLabel(hasBudget)}
-            </button>
-          </div>
+          {!isEditingBudget && (
+            <div className="pl-7 sm:pl-0 shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenBudgetEditor}
+                className="min-h-[34px] px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-white/10 text-[11px] font-medium text-neutral-200 hover:text-white inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Target className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                {resolveBudgetStepLabel(hasBudget)}
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="p-3.5 rounded-lg bg-neutral-950/70 border border-white/[0.06] flex flex-col justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <StepNumberBadge stepNumber={3} isCompleted={isAuthenticated} />
-              <p className="text-xs font-medium text-white">
-                Salve sua conta na nuvem
-              </p>
+        {isEditingBudget && (
+          <form
+            onSubmit={handleSubmitBudget}
+            className="pl-7 flex flex-wrap items-center gap-2"
+          >
+            <label htmlFor="onboarding-budget-input" className="sr-only">
+              Valor do teto mensal em reais
+            </label>
+            <div className="relative w-36">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-neutral-500 font-mono">
+                R$
+              </span>
+              <input
+                id="onboarding-budget-input"
+                type="number"
+                min="1"
+                step="0.01"
+                required
+                autoFocus
+                value={budgetDraft}
+                onChange={(changeEvent) => setBudgetDraft(changeEvent.target.value)}
+                placeholder="400,00"
+                className="w-full min-h-[36px] bg-neutral-900 border border-white/15 rounded-lg py-1.5 pl-8 pr-2.5 text-xs font-mono text-white placeholder-neutral-600 focus:outline-none focus:border-emerald-400/50"
+              />
             </div>
-            <p className="text-[11px] text-neutral-400 pl-7">
-              {resolveAccountStepDescription(isAuthenticated)}
-            </p>
-          </div>
-          <div className="pl-7">
+            <button
+              type="submit"
+              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white hover:bg-neutral-200 text-neutral-950 font-semibold text-xs inline-flex items-center gap-1 transition-colors"
+            >
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+              Salvar
+            </button>
+            {hasBudget && (
+              <button
+                type="button"
+                onClick={handleRemoveBudget}
+                className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
+              >
+                Remover
+              </button>
+            )}
             <button
               type="button"
-              onClick={onOpenAccountModal}
-              className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] font-medium text-emerald-300 hover:text-white inline-flex items-center gap-1.5 transition-colors"
+              onClick={() => setIsEditingBudget(false)}
+              className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] text-neutral-400 hover:text-white transition-colors"
             >
-              <UserCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-              {resolveAccountStepButtonLabel(isAuthenticated)}
+              Cancelar
             </button>
-          </div>
-        </div>
+          </form>
+        )}
       </div>
     </section>
   );
@@ -153,9 +234,21 @@ function StepNumberBadge({ stepNumber, isCompleted }) {
   );
 }
 
+function resolveInitialBudgetDraft(monthlyBudget) {
+  if (monthlyBudget && monthlyBudget > 0) return String(monthlyBudget);
+  return '';
+}
+
+function resolveBudgetStepDescription(hasBudget, monthlyBudget) {
+  if (hasBudget) {
+    return `Teto atual: ${formatCurrency(monthlyBudget)}/mês. Você pode alterar ou remover quando quiser.`;
+  }
+  return 'Receba alertas visuais no painel quando seus gastos chegarem perto do limite.';
+}
+
 function resolveBudgetStepLabel(hasBudget) {
-  if (hasBudget) return 'Orçamento definido (editar)';
-  return 'Definir teto de R$ 400/mês';
+  if (hasBudget) return 'Editar orçamento';
+  return 'Definir teto mensal';
 }
 
 function resolveAccountStepDescription(isAuthenticated) {
