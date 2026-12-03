@@ -17,6 +17,7 @@ import {
   Wallet,
   Receipt,
   HandCoins,
+  Target,
 } from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
@@ -46,6 +47,7 @@ import { useMonthlyHistory } from './hooks/useMonthlyHistory';
 import { useMonthlyCashflow } from './hooks/useMonthlyCashflow';
 import { useLedger } from './hooks/useLedger';
 import { useDebts } from './hooks/useDebts';
+import { useSavingsGoals } from './hooks/useSavingsGoals';
 import { useUsdRate } from './hooks/useUsdRate';
 import { useMonthlyBudget } from './hooks/useMonthlyBudget';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -85,8 +87,13 @@ const CashflowItemModal = lazy(() =>
 );
 const LedgerPanel = lazy(() => import('./components/LedgerPanel'));
 const TransactionModal = lazy(() => import('./components/TransactionModal'));
+const StatementImportModal = lazy(() =>
+  import('./components/StatementImportModal')
+);
 const DebtsPanel = lazy(() => import('./components/DebtsPanel'));
 const DebtModal = lazy(() => import('./components/DebtModal'));
+const GoalsPanel = lazy(() => import('./components/GoalsPanel'));
+const GoalModal = lazy(() => import('./components/GoalModal'));
 const CounterpartyModal = lazy(() =>
   import('./components/DebtModal').then((mod) => ({
     default: mod.CounterpartyModal,
@@ -179,6 +186,7 @@ export default function App() {
   const clearCashflowRef = useRef(() => {});
   const clearLedgerRef = useRef(() => {});
   const clearDebtsRef = useRef(() => {});
+  const clearGoalsRef = useRef(() => {});
 
   const handleClearLocalSessionState = useCallback(() => {
     clearAll();
@@ -187,6 +195,7 @@ export default function App() {
     clearCashflowRef.current();
     clearLedgerRef.current();
     clearDebtsRef.current();
+    clearGoalsRef.current();
     resetRate();
     clearBudget();
     alerts.resetAlertPrefs();
@@ -197,6 +206,8 @@ export default function App() {
     setIsAuditModalOpen(false);
     setCashflowModalState({ isOpen: false, mode: 'income', editingItem: null });
     setTransactionModalState({ isOpen: false, editingTransaction: null });
+    setIsStatementImportOpen(false);
+    setGoalModalState({ isOpen: false, editingGoal: null });
     setDebtModalState({ isOpen: false, defaultCounterpartyId: '' });
     setCounterpartyModalState({ isOpen: false, editingCounterparty: null });
     setDebtEntryModalState({
@@ -245,6 +256,11 @@ export default function App() {
   const [transactionModalState, setTransactionModalState] = useState({
     isOpen: false,
     editingTransaction: null,
+  });
+  const [isStatementImportOpen, setIsStatementImportOpen] = useState(false);
+  const [goalModalState, setGoalModalState] = useState({
+    isOpen: false,
+    editingGoal: null,
   });
   const [debtModalState, setDebtModalState] = useState({
     isOpen: false,
@@ -373,6 +389,14 @@ export default function App() {
   });
 
   clearCashflowRef.current = cashflow.clearCashflowState;
+
+  const savingsGoals = useSavingsGoals({
+    projectedSurplus: cashflow.surplusSummary.projectedSurplus,
+    session: cloudAuth.session,
+    cloudConfig: cloudAuth.cloudConfig,
+  });
+
+  clearGoalsRef.current = savingsGoals.clearGoalsState;
 
   const filteredSubscriptions = useMemo(
     () =>
@@ -587,6 +611,42 @@ export default function App() {
     showToast('Lançamento removido.');
   };
 
+  const handleImportSpreadsheetTransactions = (drafts) => {
+    const importedCount = ledger.importTransactionsBatch(drafts);
+    setIsStatementImportOpen(false);
+    if (importedCount > 0) {
+      showToast(`${importedCount} transação(ões) importada(s) para o Extrato!`);
+      return;
+    }
+    showToast('Nenhuma nova transação para importar (todas já existiam).');
+  };
+
+  const handleOpenAddGoal = () => {
+    setGoalModalState({ isOpen: true, editingGoal: null });
+  };
+
+  const handleOpenEditGoal = (goal) => {
+    setGoalModalState({ isOpen: true, editingGoal: goal });
+  };
+
+  const handleSaveGoal = (draft, existingId) => {
+    const saved = savingsGoals.saveGoal(draft, existingId);
+    setGoalModalState({ isOpen: false, editingGoal: null });
+    showToast(resolveSavedToastMessage(saved.name, existingId));
+  };
+
+  const handleDeleteGoal = (goal) => {
+    savingsGoals.deleteGoal(goal.id);
+    showToast(`Meta "${goal.name}" removida.`);
+  };
+
+  const handleQuickContributeGoal = (goal, amount) => {
+    savingsGoals.addContribution(goal.id, amount);
+    showToast(
+      `Aporte de ${formatCurrency(amount)} registrado em "${goal.name}"!`
+    );
+  };
+
   const handleRepeatPreviousRecurring = () => {
     const clonedCount = cashflow.repeatRecurringFromPreviousMonth();
     if (clonedCount > 0) {
@@ -739,7 +799,8 @@ export default function App() {
     hasAnyCashflowRecords ||
     ledger.transactions.length > 0 ||
     debtsState.debts.length > 0 ||
-    debtsState.counterparties.length > 0;
+    debtsState.counterparties.length > 0 ||
+    savingsGoals.goals.length > 0;
   const hasActiveAlerts =
     alerts.alertSummary.count > 0 || alerts.alertPrefs.browserEnabled;
   const showWelcomeHero =
@@ -881,6 +942,7 @@ export default function App() {
             <ProjectedSurplusCard
               selectedMonth={cashflow.selectedMonth}
               surplusSummary={cashflow.surplusSummary}
+              goalsPlannedContribution={savingsGoals.goalsSummary.totalMonthlyPlanned}
               onStepMonth={cashflow.stepMonth}
               onOpenAddIncome={handleOpenAddIncome}
               onOpenAddBill={handleOpenAddBill}
@@ -969,6 +1031,18 @@ export default function App() {
                   <HandCoins className="w-3.5 h-3.5" aria-hidden="true" />
                   Dívidas
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={plansViewMode === 'goals'}
+                  onClick={() => setPlansViewMode('goals')}
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                    plansViewMode === 'goals'
+                  )}`}
+                >
+                  <Target className="w-3.5 h-3.5" aria-hidden="true" />
+                  Metas
+                </button>
                 {hasAnyFinancialItems && (
                   <button
                     type="button"
@@ -1033,6 +1107,7 @@ export default function App() {
                   payableBills={cashflow.payableBills}
                   usdRate={usdRate}
                   onAddTransaction={handleOpenAddTransaction}
+                  onOpenImportModal={() => setIsStatementImportOpen(true)}
                   onEditTransaction={handleOpenEditTransaction}
                   onDeleteTransaction={handleDeleteTransaction}
                 />
@@ -1060,6 +1135,23 @@ export default function App() {
                   onToggleInstallmentPaid={handleToggleInstallmentPaid}
                   onOpenDebtEntryModal={handleOpenDebtEntryModal}
                   onDeleteInformalEntry={handleDeleteInformalEntry}
+                />
+              </Suspense>
+            )}
+
+            {plansViewMode === 'goals' && (
+              <Suspense
+                fallback={
+                  <div className="h-64 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                }
+              >
+                <GoalsPanel
+                  goalsSummary={savingsGoals.goalsSummary}
+                  projectedSurplus={cashflow.surplusSummary.projectedSurplus}
+                  onOpenAddGoal={handleOpenAddGoal}
+                  onOpenEditGoal={handleOpenEditGoal}
+                  onDeleteGoal={handleDeleteGoal}
+                  onQuickContribute={handleQuickContributeGoal}
                 />
               </Suspense>
             )}
@@ -1292,6 +1384,30 @@ export default function App() {
               })
             }
             onSave={handleSaveDebtEntry}
+          />
+        </Suspense>
+      )}
+
+      {isStatementImportOpen && (
+        <Suspense fallback={null}>
+          <StatementImportModal
+            isOpen={isStatementImportOpen}
+            existingTransactions={ledger.transactions}
+            onClose={() => setIsStatementImportOpen(false)}
+            onImportTransactions={handleImportSpreadsheetTransactions}
+          />
+        </Suspense>
+      )}
+
+      {goalModalState.isOpen && (
+        <Suspense fallback={null}>
+          <GoalModal
+            isOpen={goalModalState.isOpen}
+            editingGoal={goalModalState.editingGoal}
+            onClose={() =>
+              setGoalModalState({ isOpen: false, editingGoal: null })
+            }
+            onSave={handleSaveGoal}
           />
         </Suspense>
       )}

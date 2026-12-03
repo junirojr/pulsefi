@@ -184,6 +184,14 @@ create unique index if not exists idx_transactions_user_debt_entry_unique
   on public.transactions (user_id, debt_entry_id)
   where debt_entry_id is not null;
 
+-- Wave 4: Statement import deduplication hash
+alter table public.transactions
+  add column if not exists import_hash text null;
+
+create unique index if not exists idx_transactions_user_import_hash_unique
+  on public.transactions (user_id, import_hash)
+  where import_hash is not null;
+
 drop trigger if exists trg_transactions_updated_at on public.transactions;
 create trigger trg_transactions_updated_at
   before update on public.transactions
@@ -404,6 +412,52 @@ create policy "debt_entries_delete_own"
   on public.debt_entries for delete to authenticated
   using (auth.uid() = user_id);
 
+-- Wave 4: Savings goals & emergency reserve
+create table if not exists public.savings_goals (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 1 and 120),
+  kind text not null default 'reserve' check (kind in ('reserve', 'goal')),
+  target_amount numeric(12, 2) not null check (target_amount > 0),
+  current_amount numeric(12, 2) not null default 0 check (current_amount >= 0),
+  monthly_contribution numeric(12, 2) not null default 0 check (monthly_contribution >= 0),
+  target_date date null,
+  notes text null check (notes is null or char_length(notes) <= 500),
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_savings_goals_user_created
+  on public.savings_goals (user_id, created_at);
+
+drop trigger if exists trg_savings_goals_updated_at on public.savings_goals;
+create trigger trg_savings_goals_updated_at
+  before update on public.savings_goals
+  for each row
+  execute function public.set_updated_at();
+
+alter table public.savings_goals enable row level security;
+
+drop policy if exists "savings_goals_select_own" on public.savings_goals;
+create policy "savings_goals_select_own"
+  on public.savings_goals for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "savings_goals_insert_own" on public.savings_goals;
+create policy "savings_goals_insert_own"
+  on public.savings_goals for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "savings_goals_update_own" on public.savings_goals;
+create policy "savings_goals_update_own"
+  on public.savings_goals for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "savings_goals_delete_own" on public.savings_goals;
+create policy "savings_goals_delete_own"
+  on public.savings_goals for delete to authenticated
+  using (auth.uid() = user_id);
+
 create or replace function public.delete_own_account()
 returns void
 language plpgsql
@@ -419,6 +473,7 @@ begin
   end if;
 
   delete from public.transactions where user_id = current_user_id;
+  delete from public.savings_goals where user_id = current_user_id;
   delete from public.debt_entries where user_id = current_user_id;
   delete from public.debt_installments where user_id = current_user_id;
   delete from public.debts where user_id = current_user_id;

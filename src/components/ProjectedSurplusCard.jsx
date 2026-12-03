@@ -35,6 +35,7 @@ const MONTH_NAMES = [
 export function ProjectedSurplusCard({
   selectedMonth,
   surplusSummary,
+  goalsPlannedContribution = 0,
   onStepMonth,
   onOpenAddIncome,
   onOpenAddBill,
@@ -181,6 +182,16 @@ export function ProjectedSurplusCard({
               )}
             </span>
           </div>
+          {goalsPlannedContribution > 0 && (
+            <p className="text-[11px] text-neutral-400 font-mono mt-1">
+              Após metas ({formatCurrency(goalsPlannedContribution)}/mês):{' '}
+              <strong className="text-neutral-200">
+                {formatSignedSurplus(
+                  surplusSummary.projectedSurplus - goalsPlannedContribution
+                )}
+              </strong>
+            </p>
+          )}
         </div>
 
         {surplusSummary.overdueCount > 0 && (

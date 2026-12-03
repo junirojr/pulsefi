@@ -69,6 +69,7 @@ export function clearAccountLocalStorage() {
   removeStorageKey(STORAGE_KEYS.DEBTS);
   removeStorageKey(STORAGE_KEYS.DEBT_INSTALLMENTS);
   removeStorageKey(STORAGE_KEYS.DEBT_ENTRIES);
+  removeStorageKey(STORAGE_KEYS.SAVINGS_GOALS);
   removeStorageKey(STORAGE_KEYS.USD_RATE);
   removeStorageKey(STORAGE_KEYS.MONTHLY_BUDGET);
   removeStorageKey(STORAGE_KEYS.ALERT_PREFS);
