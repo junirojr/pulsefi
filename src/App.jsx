@@ -7,7 +7,15 @@ import React, {
   Suspense,
   lazy,
 } from 'react';
-import { ShieldCheck, SearchX, Plus, List, Calendar, Sparkles } from 'lucide-react';
+import {
+  ShieldCheck,
+  SearchX,
+  Plus,
+  List,
+  Calendar,
+  Sparkles,
+  Wallet,
+} from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
   calculateCategoryBreakdown,
@@ -33,6 +41,7 @@ import { inspectAuthRedirectStatus } from './services/cloudSyncService';
 import { useSubscriptions } from './hooks/useSubscriptions';
 import { useCustomCategories } from './hooks/useCustomCategories';
 import { useMonthlyHistory } from './hooks/useMonthlyHistory';
+import { useMonthlyCashflow } from './hooks/useMonthlyCashflow';
 import { useUsdRate } from './hooks/useUsdRate';
 import { useMonthlyBudget } from './hooks/useMonthlyBudget';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -47,6 +56,7 @@ import { SubscriptionRow } from './components/SubscriptionRow';
 import { OnboardingGuide } from './components/OnboardingGuide';
 import { GuestModeBanner } from './components/GuestModeBanner';
 import { WelcomeHeroChecklist } from './components/WelcomeHeroChecklist';
+import { ProjectedSurplusCard } from './components/ProjectedSurplusCard';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Toast } from './components/Toast';
 
@@ -62,6 +72,12 @@ const BillingCalendarCard = lazy(() =>
 );
 const SubscriptionAuditModal = lazy(() =>
   import('./components/SubscriptionAuditModal')
+);
+const MonthlyCashflowPanel = lazy(() =>
+  import('./components/MonthlyCashflowPanel')
+);
+const CashflowItemModal = lazy(() =>
+  import('./components/CashflowItemModal')
 );
 const SubscriptionModal = lazy(() => import('./components/SubscriptionModal'));
 const CloudAccountModal = lazy(() => import('./components/CloudAccountModal'));
@@ -142,10 +158,13 @@ export default function App() {
     [replaceAll, setUsdRate, updateBudget]
   );
 
+  const clearCashflowRef = useRef(() => {});
+
   const handleClearLocalSessionState = useCallback(() => {
     clearAll();
     clearCustomCategories();
     clearMonthlyHistory();
+    clearCashflowRef.current();
     resetRate();
     clearBudget();
     alerts.resetAlertPrefs();
@@ -154,6 +173,7 @@ export default function App() {
     setSearchQuery('');
     setPlansViewMode('list');
     setIsAuditModalOpen(false);
+    setCashflowModalState({ isOpen: false, mode: 'income', editingItem: null });
     setIsModalOpen(false);
     setEditingSub(null);
     setPresetService(null);
@@ -187,6 +207,11 @@ export default function App() {
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [plansViewMode, setPlansViewMode] = useState('list');
+  const [cashflowModalState, setCashflowModalState] = useState({
+    isOpen: false,
+    mode: 'income',
+    editingItem: null,
+  });
   const [hasDismissedWelcome, setHasDismissedWelcome] = useState(false);
   const [emailRedirectStatus, setEmailRedirectStatus] = useState(() =>
     inspectAuthRedirectStatus()
@@ -276,6 +301,15 @@ export default function App() {
     [workspaceSubscriptions, usdRate]
   );
 
+  const cashflow = useMonthlyCashflow({
+    subscriptions: workspaceSubscriptions,
+    usdRate,
+    session: cloudAuth.session,
+    cloudConfig: cloudAuth.cloudConfig,
+  });
+
+  clearCashflowRef.current = cashflow.clearCashflowState;
+
   const filteredSubscriptions = useMemo(
     () =>
       filterAndSortSubscriptions(workspaceSubscriptions, {
@@ -322,6 +356,61 @@ export default function App() {
   const handleUpdateSubscriptionStatus = (subscriptionId, nextStatus) => {
     updateSubscriptionStatus(subscriptionId, nextStatus);
     showToast(resolveStatusToastMessage(nextStatus));
+  };
+
+  const handleOpenAddIncome = () => {
+    setCashflowModalState({ isOpen: true, mode: 'income', editingItem: null });
+  };
+
+  const handleOpenEditIncome = (income) => {
+    setCashflowModalState({ isOpen: true, mode: 'income', editingItem: income });
+  };
+
+  const handleOpenAddBill = () => {
+    setCashflowModalState({ isOpen: true, mode: 'bill', editingItem: null });
+  };
+
+  const handleOpenEditBill = (bill) => {
+    setCashflowModalState({ isOpen: true, mode: 'bill', editingItem: bill });
+  };
+
+  const handleSaveIncome = (incomeDraft, existingId) => {
+    const saved = cashflow.saveIncome(incomeDraft, existingId);
+    setCashflowModalState({ isOpen: false, mode: 'income', editingItem: null });
+    showToast(resolveSavedToastMessage(saved.description, existingId));
+  };
+
+  const handleDeleteIncome = (income) => {
+    cashflow.deleteIncome(income.id);
+    showToast(`Receita "${income.description}" removida.`);
+  };
+
+  const handleToggleIncomeReceived = (income) => {
+    const nextStatus = cashflow.toggleIncomeReceived(income);
+    showToast(resolveIncomeToggleToast(income.description, nextStatus));
+  };
+
+  const handleSaveBill = (billDraft, existingId) => {
+    const saved = cashflow.saveBill(billDraft, existingId);
+    setCashflowModalState({ isOpen: false, mode: 'bill', editingItem: null });
+    showToast(resolveSavedToastMessage(saved.name, existingId));
+  };
+
+  const handleDeleteBill = (bill) => {
+    cashflow.deleteBill(bill.id);
+    showToast(`Conta "${bill.name}" removida.`);
+  };
+
+  const handleToggleBillPaid = (bill) => {
+    const nextStatus = cashflow.toggleBillPaid(bill);
+    showToast(resolveBillToggleToast(bill.name, nextStatus));
+  };
+
+  const handleRepeatPreviousRecurring = () => {
+    const clonedCount = cashflow.repeatRecurringFromPreviousMonth();
+    if (clonedCount > 0) {
+      showToast(`${clonedCount} item(ns) recorrente(s) copiado(s) para o mês.`);
+    }
   };
 
   const applyCatalogSelection = (selectedServices) => {
@@ -462,11 +551,15 @@ export default function App() {
   };
 
   const hasVisibleSubscriptions = filteredSubscriptions.length > 0;
+  const hasAnyCashflowRecords =
+    cashflow.expectedIncomes.length > 0 || cashflow.payableBills.length > 0;
+  const hasAnyFinancialItems =
+    subscriptions.length > 0 || hasAnyCashflowRecords;
   const hasActiveAlerts =
     alerts.alertSummary.count > 0 || alerts.alertPrefs.browserEnabled;
   const showWelcomeHero =
     !cloudAuth.session &&
-    subscriptions.length === 0 &&
+    !hasAnyFinancialItems &&
     !hasDismissedWelcome;
 
   return (
@@ -600,6 +693,15 @@ export default function App() {
               />
             )}
 
+            <ProjectedSurplusCard
+              selectedMonth={cashflow.selectedMonth}
+              surplusSummary={cashflow.surplusSummary}
+              onStepMonth={cashflow.stepMonth}
+              onOpenAddIncome={handleOpenAddIncome}
+              onOpenAddBill={handleOpenAddBill}
+              onOpenCashflowTab={() => setPlansViewMode('cashflow')}
+            />
+
             <Suspense
               fallback={
                 <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
@@ -627,13 +729,13 @@ export default function App() {
               </Suspense>
             )}
 
-            {/* View Mode Toggle (List vs Calendar) & Subscription Audit */}
-            {subscriptions.length > 0 && (
+            {/* View Mode Toggle (Subscriptions vs Monthly Cashflow vs Unified Calendar) & Audit */}
+            {hasAnyFinancialItems && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div
                   role="tablist"
-                  aria-label="Modo de visualização das assinaturas"
-                  className="inline-flex items-center gap-1 bg-neutral-900/80 p-1 rounded-lg border border-white/[0.08]"
+                  aria-label="Modo de visualização financeira"
+                  className="inline-flex flex-wrap items-center gap-1 bg-neutral-900/80 p-1 rounded-lg border border-white/[0.08]"
                 >
                   <button
                     type="button"
@@ -645,7 +747,19 @@ export default function App() {
                     )}`}
                   >
                     <List className="w-3.5 h-3.5" aria-hidden="true" />
-                    Lista
+                    Assinaturas
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={plansViewMode === 'cashflow'}
+                    onClick={() => setPlansViewMode('cashflow')}
+                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                      plansViewMode === 'cashflow'
+                    )}`}
+                  >
+                    <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
+                    Fluxo do Mês
                   </button>
                   <button
                     type="button"
@@ -661,28 +775,61 @@ export default function App() {
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsAuditModalOpen(true)}
-                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  Faxina de Assinaturas
-                </button>
+                {subscriptions.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsAuditModalOpen(true)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                    Faxina de Assinaturas
+                  </button>
+                )}
               </div>
             )}
 
-            {plansViewMode === 'calendar' && subscriptions.length > 0 && (
+            {plansViewMode === 'cashflow' && (
+              <Suspense
+                fallback={
+                  <div className="h-64 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                }
+              >
+                <MonthlyCashflowPanel
+                  monthIncomes={cashflow.monthIncomes}
+                  monthBills={cashflow.monthBills}
+                  previousMonthRecurringCount={cashflow.previousMonthRecurringCount}
+                  onAddIncome={handleOpenAddIncome}
+                  onEditIncome={handleOpenEditIncome}
+                  onDeleteIncome={handleDeleteIncome}
+                  onToggleIncomeReceived={handleToggleIncomeReceived}
+                  onAddBill={handleOpenAddBill}
+                  onEditBill={handleOpenEditBill}
+                  onDeleteBill={handleDeleteBill}
+                  onToggleBillPaid={handleToggleBillPaid}
+                  onRepeatPreviousRecurring={handleRepeatPreviousRecurring}
+                />
+              </Suspense>
+            )}
+
+            {plansViewMode === 'calendar' && hasAnyFinancialItems && (
               <Suspense
                 fallback={
                   <div className="h-72 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
                 }
               >
                 <BillingCalendarCard
+                  selectedMonth={cashflow.selectedMonth}
+                  onStepMonth={cashflow.stepMonth}
                   subscriptions={workspaceSubscriptions}
+                  payableBills={cashflow.payableBills}
+                  expectedIncomes={cashflow.expectedIncomes}
                   usdRate={usdRate}
                   onMarkAsPaid={handleMarkAsPaid}
-                  onEdit={handleOpenEditModal}
+                  onEditSubscription={handleOpenEditModal}
+                  onToggleBillPaid={handleToggleBillPaid}
+                  onEditBill={handleOpenEditBill}
+                  onToggleIncomeReceived={handleToggleIncomeReceived}
+                  onEditIncome={handleOpenEditIncome}
                 />
               </Suspense>
             )}
@@ -805,6 +952,27 @@ export default function App() {
         </Suspense>
       )}
 
+      {cashflowModalState.isOpen && (
+        <Suspense fallback={null}>
+          <CashflowItemModal
+            isOpen={cashflowModalState.isOpen}
+            mode={cashflowModalState.mode}
+            editingItem={cashflowModalState.editingItem}
+            selectedMonth={cashflow.selectedMonth}
+            categories={allCategories}
+            onClose={() =>
+              setCashflowModalState({
+                isOpen: false,
+                mode: 'income',
+                editingItem: null,
+              })
+            }
+            onSaveIncome={handleSaveIncome}
+            onSaveBill={handleSaveBill}
+          />
+        </Suspense>
+      )}
+
       {isAuditModalOpen && (
         <Suspense fallback={null}>
           <SubscriptionAuditModal
@@ -878,4 +1046,18 @@ function resolveStatusToastMessage(nextStatus) {
     return 'Marcada para cancelar antes da próxima renovação.';
   }
   return 'Status da assinatura atualizado.';
+}
+
+function resolveIncomeToggleToast(description, nextStatus) {
+  if (nextStatus === 'received') {
+    return `Receita "${description}" marcada como recebida!`;
+  }
+  return `Receita "${description}" voltou para prevista.`;
+}
+
+function resolveBillToggleToast(name, nextStatus) {
+  if (nextStatus === 'paid') {
+    return `Conta "${name}" marcada como paga!`;
+  }
+  return `Conta "${name}" reaberta como pendente.`;
 }

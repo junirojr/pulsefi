@@ -37,11 +37,116 @@ create policy "Users can delete own PulseFi state"
   using (auth.uid() = user_id);
 
 -- LGPD Art. 18, VI: allows an authenticated user to permanently delete their own account and data.
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = timezone('utc', now());
+  return new;
+end;
+$$;
+
+-- Wave 1: Expected monthly incomes
+create table if not exists public.expected_incomes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  description text not null check (char_length(trim(description)) between 1 and 120),
+  amount numeric(12, 2) not null check (amount > 0),
+  expected_date date not null,
+  funding_source text not null default 'Salário' check (
+    funding_source in ('Salário', 'Freelance', 'Investimentos', 'Comissão', 'Outros')
+  ),
+  status text not null default 'expected' check (status in ('expected', 'received')),
+  is_recurring boolean not null default false,
+  settled_transaction_id uuid null,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_expected_incomes_user_date
+  on public.expected_incomes (user_id, expected_date);
+
+drop trigger if exists trg_expected_incomes_updated_at on public.expected_incomes;
+create trigger trg_expected_incomes_updated_at
+  before update on public.expected_incomes
+  for each row
+  execute function public.set_updated_at();
+
+-- Wave 1: Payable bills (non-subscription monthly bills)
+create table if not exists public.payable_bills (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 1 and 120),
+  amount numeric(12, 2) not null check (amount > 0),
+  due_date date not null,
+  category text not null default 'Outros' check (char_length(trim(category)) between 1 and 60),
+  card_meta text null check (card_meta is null or char_length(card_meta) <= 80),
+  status text not null default 'pending' check (status in ('pending', 'paid', 'overdue')),
+  is_recurring boolean not null default false,
+  notes text null check (notes is null or char_length(notes) <= 500),
+  settled_transaction_id uuid null,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_payable_bills_user_date
+  on public.payable_bills (user_id, due_date);
+
+drop trigger if exists trg_payable_bills_updated_at on public.payable_bills;
+create trigger trg_payable_bills_updated_at
+  before update on public.payable_bills
+  for each row
+  execute function public.set_updated_at();
+
+alter table public.expected_incomes enable row level security;
+alter table public.payable_bills enable row level security;
+
+drop policy if exists "expected_incomes_select_own" on public.expected_incomes;
+create policy "expected_incomes_select_own"
+  on public.expected_incomes for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "expected_incomes_insert_own" on public.expected_incomes;
+create policy "expected_incomes_insert_own"
+  on public.expected_incomes for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "expected_incomes_update_own" on public.expected_incomes;
+create policy "expected_incomes_update_own"
+  on public.expected_incomes for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "expected_incomes_delete_own" on public.expected_incomes;
+create policy "expected_incomes_delete_own"
+  on public.expected_incomes for delete to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "payable_bills_select_own" on public.payable_bills;
+create policy "payable_bills_select_own"
+  on public.payable_bills for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "payable_bills_insert_own" on public.payable_bills;
+create policy "payable_bills_insert_own"
+  on public.payable_bills for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "payable_bills_update_own" on public.payable_bills;
+create policy "payable_bills_update_own"
+  on public.payable_bills for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "payable_bills_delete_own" on public.payable_bills;
+create policy "payable_bills_delete_own"
+  on public.payable_bills for delete to authenticated
+  using (auth.uid() = user_id);
+
 create or replace function public.delete_own_account()
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, auth
 as $$
 declare
   current_user_id uuid;
@@ -51,6 +156,8 @@ begin
     raise exception 'Not authenticated';
   end if;
 
+  delete from public.expected_incomes where user_id = current_user_id;
+  delete from public.payable_bills where user_id = current_user_id;
   delete from public.pulsefi_states where user_id = current_user_id;
   delete from auth.users where id = current_user_id;
 end;
