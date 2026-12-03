@@ -11,6 +11,8 @@ export const STORAGE_KEYS = {
   SUBSCRIPTIONS: 'subtrack_subscriptions_v2',
   CUSTOM_CATEGORIES: 'pulsefi_custom_categories_v1',
   MONTHLY_HISTORY: 'pulsefi_monthly_history_v1',
+  EXPECTED_INCOMES: 'pulsefi_expected_incomes_v1',
+  PAYABLE_BILLS: 'pulsefi_payable_bills_v1',
   USD_RATE: 'pulsefi_usd_rate_v1',
   MONTHLY_BUDGET: 'pulsefi_monthly_budget_v1',
   AUTH_SESSION: 'pulsefi_auth_session_v1',
@@ -18,6 +20,14 @@ export const STORAGE_KEYS = {
   ALERT_PREFS: 'pulsefi_alert_prefs_v1',
   LAST_NOTIFIED: 'pulsefi_last_notified_v1',
 };
+
+export const FUNDING_SOURCES = [
+  'Salário',
+  'Freelance',
+  'Investimentos',
+  'Comissão',
+  'Outros',
+];
 
 export const SUBSCRIPTION_STATUSES = [
   { id: 'active', label: 'Ativa' },
