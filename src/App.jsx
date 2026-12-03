@@ -16,6 +16,7 @@ import {
   Sparkles,
   Wallet,
   Receipt,
+  HandCoins,
 } from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
@@ -44,6 +45,7 @@ import { useCustomCategories } from './hooks/useCustomCategories';
 import { useMonthlyHistory } from './hooks/useMonthlyHistory';
 import { useMonthlyCashflow } from './hooks/useMonthlyCashflow';
 import { useLedger } from './hooks/useLedger';
+import { useDebts } from './hooks/useDebts';
 import { useUsdRate } from './hooks/useUsdRate';
 import { useMonthlyBudget } from './hooks/useMonthlyBudget';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -83,6 +85,18 @@ const CashflowItemModal = lazy(() =>
 );
 const LedgerPanel = lazy(() => import('./components/LedgerPanel'));
 const TransactionModal = lazy(() => import('./components/TransactionModal'));
+const DebtsPanel = lazy(() => import('./components/DebtsPanel'));
+const DebtModal = lazy(() => import('./components/DebtModal'));
+const CounterpartyModal = lazy(() =>
+  import('./components/DebtModal').then((mod) => ({
+    default: mod.CounterpartyModal,
+  }))
+);
+const DebtEntryModal = lazy(() =>
+  import('./components/DebtModal').then((mod) => ({
+    default: mod.DebtEntryModal,
+  }))
+);
 const SubscriptionModal = lazy(() => import('./components/SubscriptionModal'));
 const CloudAccountModal = lazy(() => import('./components/CloudAccountModal'));
 const PrivacyPolicyModal = lazy(() => import('./components/PrivacyPolicyModal'));
@@ -164,6 +178,7 @@ export default function App() {
 
   const clearCashflowRef = useRef(() => {});
   const clearLedgerRef = useRef(() => {});
+  const clearDebtsRef = useRef(() => {});
 
   const handleClearLocalSessionState = useCallback(() => {
     clearAll();
@@ -171,6 +186,7 @@ export default function App() {
     clearMonthlyHistory();
     clearCashflowRef.current();
     clearLedgerRef.current();
+    clearDebtsRef.current();
     resetRate();
     clearBudget();
     alerts.resetAlertPrefs();
@@ -181,6 +197,13 @@ export default function App() {
     setIsAuditModalOpen(false);
     setCashflowModalState({ isOpen: false, mode: 'income', editingItem: null });
     setTransactionModalState({ isOpen: false, editingTransaction: null });
+    setDebtModalState({ isOpen: false, defaultCounterpartyId: '' });
+    setCounterpartyModalState({ isOpen: false, editingCounterparty: null });
+    setDebtEntryModalState({
+      isOpen: false,
+      debt: null,
+      initialEntryType: 'payment',
+    });
     setIsModalOpen(false);
     setEditingSub(null);
     setPresetService(null);
@@ -222,6 +245,19 @@ export default function App() {
   const [transactionModalState, setTransactionModalState] = useState({
     isOpen: false,
     editingTransaction: null,
+  });
+  const [debtModalState, setDebtModalState] = useState({
+    isOpen: false,
+    defaultCounterpartyId: '',
+  });
+  const [counterpartyModalState, setCounterpartyModalState] = useState({
+    isOpen: false,
+    editingCounterparty: null,
+  });
+  const [debtEntryModalState, setDebtEntryModalState] = useState({
+    isOpen: false,
+    debt: null,
+    initialEntryType: 'payment',
   });
   const [hasDismissedWelcome, setHasDismissedWelcome] = useState(false);
   const [emailRedirectStatus, setEmailRedirectStatus] = useState(() =>
@@ -319,9 +355,18 @@ export default function App() {
 
   clearLedgerRef.current = ledger.clearLedgerState;
 
+  const debtsState = useDebts({
+    session: cloudAuth.session,
+    cloudConfig: cloudAuth.cloudConfig,
+  });
+
+  clearDebtsRef.current = debtsState.clearDebtsState;
+
   const cashflow = useMonthlyCashflow({
     subscriptions: workspaceSubscriptions,
     transactions: ledger.transactions,
+    debtInstallments: debtsState.debtInstallments,
+    debts: debtsState.debts,
     usdRate,
     session: cloudAuth.session,
     cloudConfig: cloudAuth.cloudConfig,
@@ -444,6 +489,102 @@ export default function App() {
   const handleDeleteTransaction = (transaction) => {
     ledger.deleteTransaction(transaction.id);
     showToast(`Transação "${transaction.description}" removida.`);
+  };
+
+  const handleOpenAddDebt = (defaultCounterpartyId = '') => {
+    setDebtModalState({ isOpen: true, defaultCounterpartyId });
+  };
+
+  const handleSaveDebt = (draft) => {
+    const result = debtsState.createDebt(draft);
+    setDebtModalState({ isOpen: false, defaultCounterpartyId: '' });
+    if (result.installments.length > 0) {
+      showToast(
+        `Dívida "${result.debt.title}" criada (${result.installments.length}x).`
+      );
+      return;
+    }
+    showToast(`Dívida "${result.debt.title}" registrada.`);
+  };
+
+  const handleDeleteDebt = (debt) => {
+    debtsState.deleteDebt(debt.id);
+    showToast(`Dívida "${debt.title}" removida.`);
+  };
+
+  const handleOpenAddCounterparty = () => {
+    setCounterpartyModalState({ isOpen: true, editingCounterparty: null });
+  };
+
+  const handleOpenEditCounterparty = (counterparty) => {
+    setCounterpartyModalState({
+      isOpen: true,
+      editingCounterparty: counterparty,
+    });
+  };
+
+  const handleSaveCounterparty = (draft, existingId) => {
+    const saved = debtsState.saveCounterparty(draft, existingId);
+    setCounterpartyModalState({ isOpen: false, editingCounterparty: null });
+    showToast(resolveSavedToastMessage(saved.name, existingId));
+    return saved;
+  };
+
+  const handleDeleteCounterparty = (counterparty) => {
+    debtsState.deleteCounterparty(counterparty.id);
+    showToast(`Pessoa "${counterparty.name}" removida.`);
+  };
+
+  const handleToggleInstallmentPaid = (installment, debt, counterparty) => {
+    const nextStatus = resolveNextInstallmentTargetStatus(installment.status);
+    const paidDate = new Date().toISOString().slice(0, 10);
+    const linkedTxId = ledger.syncSettledInstallmentTransaction(
+      installment,
+      debt,
+      counterparty,
+      nextStatus,
+      paidDate
+    );
+    debtsState.toggleInstallmentPaid(installment, linkedTxId, paidDate);
+    showToast(resolveInstallmentToggleToast(installment, debt, nextStatus));
+  };
+
+  const handleOpenDebtEntryModal = (debt, initialEntryType = 'payment') => {
+    setDebtEntryModalState({
+      isOpen: true,
+      debt,
+      initialEntryType,
+    });
+  };
+
+  const handleSaveDebtEntry = (draft) => {
+    const targetDebt = debtEntryModalState.debt;
+    const counterparty = debtsState.counterparties.find(
+      (person) => person.id === targetDebt?.counterpartyId
+    );
+    const createdEntry = debtsState.addInformalEntry(draft);
+    if (createdEntry.entryType === 'payment' && targetDebt) {
+      ledger.syncInformalDebtPaymentTransaction(
+        createdEntry,
+        targetDebt,
+        counterparty,
+        'add'
+      );
+    }
+    setDebtEntryModalState({
+      isOpen: false,
+      debt: null,
+      initialEntryType: 'payment',
+    });
+    showToast(resolveDebtEntrySavedToast(createdEntry.entryType));
+  };
+
+  const handleDeleteInformalEntry = (entry, debt, counterparty) => {
+    debtsState.deleteInformalEntry(entry.id);
+    if (entry.entryType === 'payment') {
+      ledger.syncInformalDebtPaymentTransaction(entry, debt, counterparty, 'delete');
+    }
+    showToast('Lançamento removido.');
   };
 
   const handleRepeatPreviousRecurring = () => {
@@ -596,7 +737,9 @@ export default function App() {
   const hasAnyFinancialItems =
     subscriptions.length > 0 ||
     hasAnyCashflowRecords ||
-    ledger.transactions.length > 0;
+    ledger.transactions.length > 0 ||
+    debtsState.debts.length > 0 ||
+    debtsState.counterparties.length > 0;
   const hasActiveAlerts =
     alerts.alertSummary.count > 0 || alerts.alertPrefs.browserEnabled;
   const showWelcomeHero =
@@ -771,50 +914,62 @@ export default function App() {
               </Suspense>
             )}
 
-            {/* View Mode Toggle (Subscriptions vs Monthly Cashflow vs Unified Calendar) & Audit */}
-            {hasAnyFinancialItems && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div
-                  role="tablist"
-                  aria-label="Modo de visualização financeira"
-                  className="inline-flex flex-wrap items-center gap-1 bg-neutral-900/80 p-1 rounded-lg border border-white/[0.08]"
+            {/* View Mode Toggle (Subscriptions vs Monthly Cashflow vs Ledger vs Debts vs Unified Calendar) & Audit */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="tablist"
+                aria-label="Modo de visualização financeira"
+                className="inline-flex flex-wrap items-center gap-1 bg-neutral-900/80 p-1 rounded-lg border border-white/[0.08]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={plansViewMode === 'list'}
+                  onClick={() => setPlansViewMode('list')}
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                    plansViewMode === 'list'
+                  )}`}
                 >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={plansViewMode === 'list'}
-                    onClick={() => setPlansViewMode('list')}
-                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
-                      plansViewMode === 'list'
-                    )}`}
-                  >
-                    <List className="w-3.5 h-3.5" aria-hidden="true" />
-                    Assinaturas
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={plansViewMode === 'cashflow'}
-                    onClick={() => setPlansViewMode('cashflow')}
-                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
-                      plansViewMode === 'cashflow'
-                    )}`}
-                  >
-                    <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
-                    Fluxo do Mês
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={plansViewMode === 'ledger'}
-                    onClick={() => setPlansViewMode('ledger')}
-                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
-                      plansViewMode === 'ledger'
-                    )}`}
-                  >
-                    <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
-                    Extrato
-                  </button>
+                  <List className="w-3.5 h-3.5" aria-hidden="true" />
+                  Assinaturas
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={plansViewMode === 'cashflow'}
+                  onClick={() => setPlansViewMode('cashflow')}
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                    plansViewMode === 'cashflow'
+                  )}`}
+                >
+                  <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
+                  Fluxo do Mês
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={plansViewMode === 'ledger'}
+                  onClick={() => setPlansViewMode('ledger')}
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                    plansViewMode === 'ledger'
+                  )}`}
+                >
+                  <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
+                  Extrato
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={plansViewMode === 'debts'}
+                  onClick={() => setPlansViewMode('debts')}
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                    plansViewMode === 'debts'
+                  )}`}
+                >
+                  <HandCoins className="w-3.5 h-3.5" aria-hidden="true" />
+                  Dívidas
+                </button>
+                {hasAnyFinancialItems && (
                   <button
                     type="button"
                     role="tab"
@@ -827,20 +982,20 @@ export default function App() {
                     <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
                     Calendário
                   </button>
-                </div>
-
-                {subscriptions.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setIsAuditModalOpen(true)}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                    Faxina de Assinaturas
-                  </button>
                 )}
               </div>
-            )}
+
+              {subscriptions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsAuditModalOpen(true)}
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  Faxina de Assinaturas
+                </button>
+              )}
+            </div>
 
             {plansViewMode === 'cashflow' && (
               <Suspense
@@ -884,6 +1039,31 @@ export default function App() {
               </Suspense>
             )}
 
+            {plansViewMode === 'debts' && (
+              <Suspense
+                fallback={
+                  <div className="h-64 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                }
+              >
+                <DebtsPanel
+                  selectedMonth={cashflow.selectedMonth}
+                  counterparties={debtsState.counterparties}
+                  debts={debtsState.debts}
+                  debtInstallments={debtsState.debtInstallments}
+                  debtEntries={debtsState.debtEntries}
+                  counterpartyBalances={debtsState.counterpartyBalances}
+                  onOpenAddDebt={handleOpenAddDebt}
+                  onOpenAddCounterparty={handleOpenAddCounterparty}
+                  onOpenEditCounterparty={handleOpenEditCounterparty}
+                  onDeleteCounterparty={handleDeleteCounterparty}
+                  onDeleteDebt={handleDeleteDebt}
+                  onToggleInstallmentPaid={handleToggleInstallmentPaid}
+                  onOpenDebtEntryModal={handleOpenDebtEntryModal}
+                  onDeleteInformalEntry={handleDeleteInformalEntry}
+                />
+              </Suspense>
+            )}
+
             {plansViewMode === 'calendar' && hasAnyFinancialItems && (
               <Suspense
                 fallback={
@@ -907,7 +1087,7 @@ export default function App() {
               </Suspense>
             )}
 
-            {plansViewMode === 'list' && (
+            {plansViewMode === 'list' && subscriptions.length > 0 && (
               <>
                 <SubscriptionFilters
                   searchInputRef={searchInputRef}
@@ -1064,6 +1244,58 @@ export default function App() {
         </Suspense>
       )}
 
+      {debtModalState.isOpen && (
+        <Suspense fallback={null}>
+          <DebtModal
+            isOpen={debtModalState.isOpen}
+            counterparties={debtsState.counterparties}
+            selectedMonth={cashflow.selectedMonth}
+            defaultCounterpartyId={debtModalState.defaultCounterpartyId}
+            onClose={() =>
+              setDebtModalState({ isOpen: false, defaultCounterpartyId: '' })
+            }
+            onSaveDebt={handleSaveDebt}
+            onSaveCounterparty={(personDraft) =>
+              debtsState.saveCounterparty(personDraft)
+            }
+          />
+        </Suspense>
+      )}
+
+      {counterpartyModalState.isOpen && (
+        <Suspense fallback={null}>
+          <CounterpartyModal
+            isOpen={counterpartyModalState.isOpen}
+            editingCounterparty={counterpartyModalState.editingCounterparty}
+            onClose={() =>
+              setCounterpartyModalState({
+                isOpen: false,
+                editingCounterparty: null,
+              })
+            }
+            onSave={handleSaveCounterparty}
+          />
+        </Suspense>
+      )}
+
+      {debtEntryModalState.isOpen && (
+        <Suspense fallback={null}>
+          <DebtEntryModal
+            isOpen={debtEntryModalState.isOpen}
+            debt={debtEntryModalState.debt}
+            initialEntryType={debtEntryModalState.initialEntryType}
+            onClose={() =>
+              setDebtEntryModalState({
+                isOpen: false,
+                debt: null,
+                initialEntryType: 'payment',
+              })
+            }
+            onSave={handleSaveDebtEntry}
+          />
+        </Suspense>
+      )}
+
       {isAuditModalOpen && (
         <Suspense fallback={null}>
           <SubscriptionAuditModal
@@ -1151,4 +1383,24 @@ function resolveBillToggleToast(name, nextStatus) {
     return `Conta "${name}" marcada como paga!`;
   }
   return `Conta "${name}" reaberta como pendente.`;
+}
+
+function resolveNextInstallmentTargetStatus(currentStatus) {
+  if (currentStatus === 'paid') return 'pending';
+  return 'paid';
+}
+
+function resolveInstallmentToggleToast(installment, debt, nextStatus) {
+  const ratio = `${installment.installmentNumber}/${installment.totalInstallments}`;
+  if (nextStatus === 'paid') {
+    return `Parcela ${ratio} de "${debt.title}" quitada e lançada no Extrato!`;
+  }
+  return `Parcela ${ratio} de "${debt.title}" reaberta.`;
+}
+
+function resolveDebtEntrySavedToast(entryType) {
+  if (entryType === 'payment') {
+    return 'Pagamento registrado e lançado no Extrato!';
+  }
+  return 'Cobrança adicionada à dívida informal.';
 }

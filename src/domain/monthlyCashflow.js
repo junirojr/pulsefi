@@ -160,6 +160,8 @@ export function calculateMonthlySurplus({
   payableBills,
   subscriptions,
   transactions = [],
+  debtInstallments = [],
+  debts = [],
   targetMonth,
   usdRate,
   todayIso = toIsoDate(new Date()),
@@ -171,6 +173,8 @@ export function calculateMonthlySurplus({
     targetMonth,
     usdRate
   );
+
+  const debtDirectionById = buildDebtDirectionMap(debts);
 
   let totalExpectedIncome = 0;
   let receivedIncome = 0;
@@ -206,14 +210,48 @@ export function calculateMonthlySurplus({
     }
   }
 
-  // Wave 2 Anti-Double-Counting Rule:
-  // Only count realized transactions NOT already linked to a PayableBill or ExpectedIncome.
+  // Wave 3: Formal "owe" debt installments due in targetMonth enter commitments.
+  let totalDebtInstallments = 0;
+  let paidDebtInstallments = 0;
+  let pendingDebtInstallments = 0;
+  let debtInstallmentCount = 0;
+  let overdueDebtInstallmentCount = 0;
+
+  for (const installment of debtInstallments) {
+    if (!isValidIsoDate(installment.dueDate)) continue;
+    if (installment.dueDate.slice(0, 7) !== targetMonth) continue;
+
+    const direction = resolveInstallmentDirection(installment, debtDirectionById);
+    if (direction === 'owed') continue;
+
+    const amount = Number(installment.amount) || 0;
+    totalDebtInstallments += amount;
+    debtInstallmentCount += 1;
+
+    if (installment.status === 'paid') {
+      paidDebtInstallments += amount;
+      continue;
+    }
+    if (installment.dueDate < todayIso) {
+      overdueDebtInstallmentCount += 1;
+    }
+    if (!installment.settledTransactionId) {
+      pendingDebtInstallments += amount;
+    }
+  }
+
+  // Wave 2 + Wave 3 Anti-Double-Counting Rule:
+  // Only count realized transactions NOT already linked to a PayableBill,
+  // ExpectedIncome, or formal DebtInstallment.
   let unlinkedExpenses = 0;
   let unlinkedIncomes = 0;
   for (const tx of transactions) {
     if (!isValidIsoDate(tx.occurredDate)) continue;
     if (tx.occurredDate.slice(0, 7) !== targetMonth) continue;
-    if (tx.type === 'expense' && !tx.payableBillId) {
+    const isLinkedCommitmentExpense = Boolean(
+      tx.payableBillId || tx.debtInstallmentId
+    );
+    if (tx.type === 'expense' && !isLinkedCommitmentExpense) {
       unlinkedExpenses += Number(tx.amount) || 0;
       continue;
     }
@@ -229,7 +267,10 @@ export function calculateMonthlySurplus({
 
   const combinedIncome = totalExpectedIncome + unlinkedIncomes;
   const totalCommitments =
-    totalActiveSubscriptions + totalPayableBills + unlinkedExpenses;
+    totalActiveSubscriptions +
+    totalPayableBills +
+    totalDebtInstallments +
+    unlinkedExpenses;
   const projectedSurplus = combinedIncome - totalCommitments;
   const marginRatio = computeMarginRatio(projectedSurplus, combinedIncome);
   const surplusTone = resolveSurplusTone(
@@ -246,10 +287,15 @@ export function calculateMonthlySurplus({
     unlinkedIncomes: roundMoney(unlinkedIncomes),
     totalActiveSubscriptions: roundMoney(totalActiveSubscriptions),
     totalPayableBills: roundMoney(totalPayableBills),
+    totalDebtInstallments: roundMoney(totalDebtInstallments),
+    paidDebtInstallments: roundMoney(paidDebtInstallments),
+    pendingDebtInstallments: roundMoney(pendingDebtInstallments),
+    debtInstallmentCount,
+    overdueDebtInstallmentCount,
     unlinkedExpenses: roundMoney(unlinkedExpenses),
     paidBills: roundMoney(paidBills),
     pendingBills: roundMoney(pendingBills),
-    overdueCount,
+    overdueCount: overdueCount + overdueDebtInstallmentCount,
     totalCommitments: roundMoney(totalCommitments),
     projectedSurplus: roundMoney(projectedSurplus),
     marginRatio,
@@ -496,4 +542,21 @@ function resolveSurplusTone(totalExpectedIncome, projectedSurplus, marginRatio) 
 function buildBillSubtitle(bill) {
   if (bill.cardMeta) return `${bill.cardMeta} • ${bill.category}`;
   return bill.category;
+}
+
+function buildDebtDirectionMap(debts) {
+  const map = new Map();
+  if (!Array.isArray(debts)) return map;
+  for (const debt of debts) {
+    map.set(debt.id, debt.direction || 'owe');
+  }
+  return map;
+}
+
+function resolveInstallmentDirection(installment, debtDirectionById) {
+  if (debtDirectionById.has(installment.debtId)) {
+    return debtDirectionById.get(installment.debtId);
+  }
+  if (installment.direction) return installment.direction;
+  return 'owe';
 }

@@ -314,7 +314,12 @@ export function LedgerPanel({
           <ul className="space-y-2" role="list">
             {filteredTransactions.map((tx) => {
               const isIncome = tx.type === 'income';
-              const isLinked = Boolean(tx.payableBillId || tx.expectedIncomeId);
+              const isLinked = Boolean(
+                tx.payableBillId ||
+                  tx.expectedIncomeId ||
+                  tx.debtInstallmentId ||
+                  tx.debtEntryId
+              );
 
               return (
                 <li

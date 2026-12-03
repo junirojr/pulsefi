@@ -48,20 +48,19 @@
 - **Onda 2 — Extrato Retrospectivo (PR #16):**
   - Tabela `public.transactions` (`supabase/schema.sql`) com índices únicos parciais anti-dupla-contagem (`payable_bill_id`, `expected_income_id`), RLS e limpeza em `public.delete_own_account()`.
   - Domínio puro (`src/domain/ledger.js`, `src/domain/__tests__/ledger.test.js`), persistência híbrida (`src/services/ledgerService.js`), hook `useLedger` com ponte automática ao marcar conta/receita como Paga/Recebida, UI (`LedgerPanel.jsx`, `TransactionModal.jsx`) com **Previsto vs. Realizado por Categoria**, filtros e badge `Vinculada`.
+- **Onda 3 — Dívidas Formais/Informais, Parcelas & Saldo por Pessoa:**
+  - Tabelas `public.counterparties`, `public.debts`, `public.debt_installments` e `public.debt_entries` com índices compostos por `user_id`, RLS estrito e exclusão em `public.delete_own_account()`, além das colunas `debt_installment_id` e `debt_entry_id` em `public.transactions`.
+  - Domínio puro (`src/domain/debts.js`, `src/domain/__tests__/debts.test.js`) com geração de parcelas respeitando fim de mês, cálculo de saldo aberto informal (`Σ Charges - Σ Payments`), consolidação por contraparte e integração na **Sobra Prevista** (`calculateMonthlySurplus`) com regra anti-dupla-contagem.
+  - Persistência híbrida (`src/services/debtsService.js`, limpeza em `clearAccountLocalStorage()`), hooks (`useDebts`, `useLedger`) e UI acessível (`DebtsPanel.jsx`, `DebtModal.jsx`) na aba **Dívidas**.
 - **Segurança & LGPD:** `PrivacyPolicyModal`, consentimento obrigatório no cadastro, `delete_own_account()`, redirect pós-confirmação de e-mail + `public/404.html`, proteção contra CSV Injection e validação rígida de datas/valores.
 
 ---
 
-## 4. Estado Atual & Próximo Passo (Onda 3)
+## 4. Estado Atual & Próximo Passo (Onda 4)
 
-A **Onda 2 está concluída, testada (`43/43` Vitest + `7/7` E2E local) e publicada na `main`**.
+A **Onda 3 está concluída, testada (`48/48` Vitest + `7/7` E2E local no preview) e pronta para publicação na `main`**.
 
-> **Nota de banco Supabase (Onda 2):** caso ainda não tenha sido rodado em produção, executar o bloco da tabela `public.transactions` + atualização de `public.delete_own_account()` de `supabase/schema.sql` no SQL Editor do Supabase.
-
-### Próxima entrega planejada — Onda 3: Dívidas Formais/Informais, Parcelas & Saldo por Pessoa
-- Tabelas Supabase com RLS + LGPD: `counterparties`, `debts` (`formal` | `informal`), `debt_installments` (`1/30`, geração automática + quitação criando `Transaction` vinculada) e `debt_entries` (`charge` | `payment` em conta aberta).
-- Domínio puro + testes unitários cobrindo geração de parcelas, saldo por contraparte e anti-dupla-contagem na Sobra Prevista.
-- Tela **Dívidas & Pessoas** ("Quanto devo / Quanto me devem" por contraparte).
+> **Nota de banco Supabase (Onda 3):** executar o bloco da Onda 3 de `supabase/schema.sql` (`counterparties`, `debts`, `debt_installments`, `debt_entries`, alteração em `transactions` e atualização de `public.delete_own_account()`) no SQL Editor do Supabase.
 
 ---
 
@@ -77,7 +76,7 @@ A **Onda 2 está concluída, testada (`43/43` Vitest + `7/7` E2E local) e public
 
 ```bash
 npm run dev      # Servidor de desenvolvimento Vite
-npm test         # Suíte Vitest (atualmente 8 arquivos, 43 testes passando)
+npm test         # Suíte Vitest (atualmente 9 arquivos, 48 testes passando)
 npm run build    # Build de produção em dist/ (injeta CSP estrita)
 npm run preview  # Preview local da build de produção (ex: --port 4173)
 ```

@@ -101,6 +101,8 @@ function toSupabaseTransactionRow(transaction, userId) {
     funding_source: transaction.fundingSource || null,
     payable_bill_id: transaction.payableBillId || null,
     expected_income_id: transaction.expectedIncomeId || null,
+    debt_installment_id: transaction.debtInstallmentId || null,
+    debt_entry_id: transaction.debtEntryId || null,
     notes: transaction.notes || null,
   };
 }
