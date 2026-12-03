@@ -43,7 +43,10 @@ export function ProjectedSurplusCard({
   const [year, monthNumber] = parseMonthKey(selectedMonth);
   const monthLabel = `${MONTH_NAMES[monthNumber - 1]} ${year}`;
   const hasCashflowData =
-    surplusSummary.incomeCount > 0 || surplusSummary.billCount > 0;
+    surplusSummary.incomeCount > 0 ||
+    surplusSummary.billCount > 0 ||
+    surplusSummary.unlinkedExpenses > 0 ||
+    surplusSummary.unlinkedIncomes > 0;
 
   if (!hasCashflowData) {
     return (
@@ -223,14 +226,17 @@ export function ProjectedSurplusCard({
         <div className="p-3 rounded-lg bg-neutral-950/70 border border-white/[0.06] space-y-1">
           <dt className="text-[11px] text-neutral-400 flex items-center gap-1.5">
             <ArrowDownCircle className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
-            Contas a Pagar
+            Contas &amp; Gastos Avulsos
           </dt>
           <dd className="text-sm font-semibold font-mono text-white tabular-nums">
-            {formatCurrency(surplusSummary.totalPayableBills)}
+            {formatCurrency(
+              surplusSummary.totalPayableBills + (surplusSummary.unlinkedExpenses || 0)
+            )}
           </dd>
           <p className="text-[10px] text-neutral-500 font-mono">
             Pago: {formatCurrency(surplusSummary.paidBills)} • A pagar:{' '}
             {formatCurrency(surplusSummary.pendingBills)}
+            {formatOptionalUnlinkedSuffix(surplusSummary.unlinkedExpenses)}
           </p>
         </div>
       </dl>
@@ -297,4 +303,9 @@ function resolveOverdueNoun(count) {
 function resolveSubscriptionMonthNoun(count) {
   if (count === 1) return 'assinatura cobrada neste mês';
   return 'assinaturas cobradas neste mês';
+}
+
+function formatOptionalUnlinkedSuffix(unlinkedExpenses) {
+  if (!unlinkedExpenses || unlinkedExpenses <= 0) return '';
+  return ` • Avulsos: ${formatCurrency(unlinkedExpenses)}`;
 }

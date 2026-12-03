@@ -142,6 +142,63 @@ create policy "payable_bills_delete_own"
   on public.payable_bills for delete to authenticated
   using (auth.uid() = user_id);
 
+-- Wave 2: Retrospective Ledger Transactions (anti-double-counting via unique nullable FKs)
+create table if not exists public.transactions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  type text not null check (type in ('income', 'expense')),
+  description text not null check (char_length(trim(description)) between 1 and 120),
+  amount numeric(12, 2) not null check (amount > 0),
+  occurred_date date not null,
+  category text not null default 'Outros' check (char_length(trim(category)) between 1 and 60),
+  account_name text null check (account_name is null or char_length(account_name) <= 80),
+  funding_source text null check (funding_source is null or char_length(funding_source) <= 60),
+  payable_bill_id uuid null,
+  expected_income_id uuid null,
+  notes text null check (notes is null or char_length(notes) <= 500),
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_transactions_user_date
+  on public.transactions (user_id, occurred_date);
+
+create unique index if not exists idx_transactions_user_bill_unique
+  on public.transactions (user_id, payable_bill_id)
+  where payable_bill_id is not null;
+
+create unique index if not exists idx_transactions_user_income_unique
+  on public.transactions (user_id, expected_income_id)
+  where expected_income_id is not null;
+
+drop trigger if exists trg_transactions_updated_at on public.transactions;
+create trigger trg_transactions_updated_at
+  before update on public.transactions
+  for each row
+  execute function public.set_updated_at();
+
+alter table public.transactions enable row level security;
+
+drop policy if exists "transactions_select_own" on public.transactions;
+create policy "transactions_select_own"
+  on public.transactions for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "transactions_insert_own" on public.transactions;
+create policy "transactions_insert_own"
+  on public.transactions for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "transactions_update_own" on public.transactions;
+create policy "transactions_update_own"
+  on public.transactions for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "transactions_delete_own" on public.transactions;
+create policy "transactions_delete_own"
+  on public.transactions for delete to authenticated
+  using (auth.uid() = user_id);
+
 create or replace function public.delete_own_account()
 returns void
 language plpgsql
@@ -156,6 +213,7 @@ begin
     raise exception 'Not authenticated';
   end if;
 
+  delete from public.transactions where user_id = current_user_id;
   delete from public.expected_incomes where user_id = current_user_id;
   delete from public.payable_bills where user_id = current_user_id;
   delete from public.pulsefi_states where user_id = current_user_id;

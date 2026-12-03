@@ -30,6 +30,7 @@ import {
  */
 export function useMonthlyCashflow({
   subscriptions,
+  transactions = [],
   usdRate,
   session,
   cloudConfig,
@@ -112,10 +113,18 @@ export function useMonthlyCashflow({
         expectedIncomes,
         payableBills,
         subscriptions,
+        transactions,
         targetMonth: selectedMonth,
         usdRate,
       }),
-    [expectedIncomes, payableBills, subscriptions, selectedMonth, usdRate]
+    [
+      expectedIncomes,
+      payableBills,
+      subscriptions,
+      transactions,
+      selectedMonth,
+      usdRate,
+    ]
   );
 
   const previousMonthKey = useMemo(

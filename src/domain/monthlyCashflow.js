@@ -159,6 +159,7 @@ export function calculateMonthlySurplus({
   expectedIncomes,
   payableBills,
   subscriptions,
+  transactions = [],
   targetMonth,
   usdRate,
   todayIso = toIsoDate(new Date()),
@@ -205,27 +206,47 @@ export function calculateMonthlySurplus({
     }
   }
 
+  // Wave 2 Anti-Double-Counting Rule:
+  // Only count realized transactions NOT already linked to a PayableBill or ExpectedIncome.
+  let unlinkedExpenses = 0;
+  let unlinkedIncomes = 0;
+  for (const tx of transactions) {
+    if (!isValidIsoDate(tx.occurredDate)) continue;
+    if (tx.occurredDate.slice(0, 7) !== targetMonth) continue;
+    if (tx.type === 'expense' && !tx.payableBillId) {
+      unlinkedExpenses += Number(tx.amount) || 0;
+      continue;
+    }
+    if (tx.type === 'income' && !tx.expectedIncomeId) {
+      unlinkedIncomes += Number(tx.amount) || 0;
+    }
+  }
+
   const totalActiveSubscriptions = monthSubscriptions.reduce(
     (sum, subscription) => sum + subscription.brlCharge,
     0
   );
 
-  const totalCommitments = totalActiveSubscriptions + totalPayableBills;
-  const projectedSurplus = totalExpectedIncome - totalCommitments;
-  const marginRatio = computeMarginRatio(projectedSurplus, totalExpectedIncome);
+  const combinedIncome = totalExpectedIncome + unlinkedIncomes;
+  const totalCommitments =
+    totalActiveSubscriptions + totalPayableBills + unlinkedExpenses;
+  const projectedSurplus = combinedIncome - totalCommitments;
+  const marginRatio = computeMarginRatio(projectedSurplus, combinedIncome);
   const surplusTone = resolveSurplusTone(
-    totalExpectedIncome,
+    combinedIncome,
     projectedSurplus,
     marginRatio
   );
 
   return {
     targetMonth,
-    totalExpectedIncome: roundMoney(totalExpectedIncome),
-    receivedIncome: roundMoney(receivedIncome),
+    totalExpectedIncome: roundMoney(combinedIncome),
+    receivedIncome: roundMoney(receivedIncome + unlinkedIncomes),
     pendingIncome: roundMoney(pendingIncome),
+    unlinkedIncomes: roundMoney(unlinkedIncomes),
     totalActiveSubscriptions: roundMoney(totalActiveSubscriptions),
     totalPayableBills: roundMoney(totalPayableBills),
+    unlinkedExpenses: roundMoney(unlinkedExpenses),
     paidBills: roundMoney(paidBills),
     pendingBills: roundMoney(pendingBills),
     overdueCount,

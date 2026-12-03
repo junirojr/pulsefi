@@ -15,6 +15,7 @@ import {
   Calendar,
   Sparkles,
   Wallet,
+  Receipt,
 } from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
@@ -42,6 +43,7 @@ import { useSubscriptions } from './hooks/useSubscriptions';
 import { useCustomCategories } from './hooks/useCustomCategories';
 import { useMonthlyHistory } from './hooks/useMonthlyHistory';
 import { useMonthlyCashflow } from './hooks/useMonthlyCashflow';
+import { useLedger } from './hooks/useLedger';
 import { useUsdRate } from './hooks/useUsdRate';
 import { useMonthlyBudget } from './hooks/useMonthlyBudget';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -79,6 +81,8 @@ const MonthlyCashflowPanel = lazy(() =>
 const CashflowItemModal = lazy(() =>
   import('./components/CashflowItemModal')
 );
+const LedgerPanel = lazy(() => import('./components/LedgerPanel'));
+const TransactionModal = lazy(() => import('./components/TransactionModal'));
 const SubscriptionModal = lazy(() => import('./components/SubscriptionModal'));
 const CloudAccountModal = lazy(() => import('./components/CloudAccountModal'));
 const PrivacyPolicyModal = lazy(() => import('./components/PrivacyPolicyModal'));
@@ -159,12 +163,14 @@ export default function App() {
   );
 
   const clearCashflowRef = useRef(() => {});
+  const clearLedgerRef = useRef(() => {});
 
   const handleClearLocalSessionState = useCallback(() => {
     clearAll();
     clearCustomCategories();
     clearMonthlyHistory();
     clearCashflowRef.current();
+    clearLedgerRef.current();
     resetRate();
     clearBudget();
     alerts.resetAlertPrefs();
@@ -174,6 +180,7 @@ export default function App() {
     setPlansViewMode('list');
     setIsAuditModalOpen(false);
     setCashflowModalState({ isOpen: false, mode: 'income', editingItem: null });
+    setTransactionModalState({ isOpen: false, editingTransaction: null });
     setIsModalOpen(false);
     setEditingSub(null);
     setPresetService(null);
@@ -211,6 +218,10 @@ export default function App() {
     isOpen: false,
     mode: 'income',
     editingItem: null,
+  });
+  const [transactionModalState, setTransactionModalState] = useState({
+    isOpen: false,
+    editingTransaction: null,
   });
   const [hasDismissedWelcome, setHasDismissedWelcome] = useState(false);
   const [emailRedirectStatus, setEmailRedirectStatus] = useState(() =>
@@ -301,8 +312,16 @@ export default function App() {
     [workspaceSubscriptions, usdRate]
   );
 
+  const ledger = useLedger({
+    session: cloudAuth.session,
+    cloudConfig: cloudAuth.cloudConfig,
+  });
+
+  clearLedgerRef.current = ledger.clearLedgerState;
+
   const cashflow = useMonthlyCashflow({
     subscriptions: workspaceSubscriptions,
+    transactions: ledger.transactions,
     usdRate,
     session: cloudAuth.session,
     cloudConfig: cloudAuth.cloudConfig,
@@ -387,6 +406,7 @@ export default function App() {
 
   const handleToggleIncomeReceived = (income) => {
     const nextStatus = cashflow.toggleIncomeReceived(income);
+    ledger.syncSettledIncomeTransaction(income, nextStatus);
     showToast(resolveIncomeToggleToast(income.description, nextStatus));
   };
 
@@ -403,7 +423,27 @@ export default function App() {
 
   const handleToggleBillPaid = (bill) => {
     const nextStatus = cashflow.toggleBillPaid(bill);
+    ledger.syncSettledBillTransaction(bill, nextStatus);
     showToast(resolveBillToggleToast(bill.name, nextStatus));
+  };
+
+  const handleOpenAddTransaction = () => {
+    setTransactionModalState({ isOpen: true, editingTransaction: null });
+  };
+
+  const handleOpenEditTransaction = (transaction) => {
+    setTransactionModalState({ isOpen: true, editingTransaction: transaction });
+  };
+
+  const handleSaveTransaction = (draft, existingId) => {
+    const saved = ledger.saveTransaction(draft, existingId);
+    setTransactionModalState({ isOpen: false, editingTransaction: null });
+    showToast(resolveSavedToastMessage(saved.description, existingId));
+  };
+
+  const handleDeleteTransaction = (transaction) => {
+    ledger.deleteTransaction(transaction.id);
+    showToast(`Transação "${transaction.description}" removida.`);
   };
 
   const handleRepeatPreviousRecurring = () => {
@@ -554,7 +594,9 @@ export default function App() {
   const hasAnyCashflowRecords =
     cashflow.expectedIncomes.length > 0 || cashflow.payableBills.length > 0;
   const hasAnyFinancialItems =
-    subscriptions.length > 0 || hasAnyCashflowRecords;
+    subscriptions.length > 0 ||
+    hasAnyCashflowRecords ||
+    ledger.transactions.length > 0;
   const hasActiveAlerts =
     alerts.alertSummary.count > 0 || alerts.alertPrefs.browserEnabled;
   const showWelcomeHero =
@@ -764,6 +806,18 @@ export default function App() {
                   <button
                     type="button"
                     role="tab"
+                    aria-selected={plansViewMode === 'ledger'}
+                    onClick={() => setPlansViewMode('ledger')}
+                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                      plansViewMode === 'ledger'
+                    )}`}
+                  >
+                    <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
+                    Extrato
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
                     aria-selected={plansViewMode === 'calendar'}
                     onClick={() => setPlansViewMode('calendar')}
                     className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
@@ -807,6 +861,25 @@ export default function App() {
                   onDeleteBill={handleDeleteBill}
                   onToggleBillPaid={handleToggleBillPaid}
                   onRepeatPreviousRecurring={handleRepeatPreviousRecurring}
+                />
+              </Suspense>
+            )}
+
+            {plansViewMode === 'ledger' && (
+              <Suspense
+                fallback={
+                  <div className="h-64 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                }
+              >
+                <LedgerPanel
+                  selectedMonth={cashflow.selectedMonth}
+                  transactions={ledger.transactions}
+                  subscriptions={workspaceSubscriptions}
+                  payableBills={cashflow.payableBills}
+                  usdRate={usdRate}
+                  onAddTransaction={handleOpenAddTransaction}
+                  onEditTransaction={handleOpenEditTransaction}
+                  onDeleteTransaction={handleDeleteTransaction}
                 />
               </Suspense>
             )}
@@ -969,6 +1042,24 @@ export default function App() {
             }
             onSaveIncome={handleSaveIncome}
             onSaveBill={handleSaveBill}
+          />
+        </Suspense>
+      )}
+
+      {transactionModalState.isOpen && (
+        <Suspense fallback={null}>
+          <TransactionModal
+            isOpen={transactionModalState.isOpen}
+            editingTransaction={transactionModalState.editingTransaction}
+            selectedMonth={cashflow.selectedMonth}
+            categories={allCategories}
+            onClose={() =>
+              setTransactionModalState({
+                isOpen: false,
+                editingTransaction: null,
+              })
+            }
+            onSave={handleSaveTransaction}
           />
         </Suspense>
       )}
