@@ -13,6 +13,7 @@ export const STORAGE_KEYS = {
   MONTHLY_HISTORY: 'pulsefi_monthly_history_v1',
   EXPECTED_INCOMES: 'pulsefi_expected_incomes_v1',
   PAYABLE_BILLS: 'pulsefi_payable_bills_v1',
+  TRANSACTIONS: 'pulsefi_transactions_v1',
   USD_RATE: 'pulsefi_usd_rate_v1',
   MONTHLY_BUDGET: 'pulsefi_monthly_budget_v1',
   AUTH_SESSION: 'pulsefi_auth_session_v1',
@@ -26,7 +27,17 @@ export const FUNDING_SOURCES = [
   'Freelance',
   'Investimentos',
   'Comissão',
+  'Poupança',
   'Outros',
+];
+
+export const DEFAULT_ACCOUNTS = [
+  'Conta Principal',
+  'Nubank',
+  'Inter',
+  'Cartão de Crédito',
+  'Carteira / Dinheiro',
+  'Pix',
 ];
 
 export const SUBSCRIPTION_STATUSES = [
