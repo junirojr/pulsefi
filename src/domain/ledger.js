@@ -16,6 +16,8 @@ export function normalizeTransaction(rawRecord) {
     rawRecord.debtInstallmentId ?? rawRecord.debt_installment_id ?? null;
   const rawDebtEntryId =
     rawRecord.debtEntryId ?? rawRecord.debt_entry_id ?? null;
+  const rawImportHash =
+    rawRecord.importHash ?? rawRecord.import_hash ?? null;
 
   return {
     id: rawRecord.id || generateClientUuid(),
@@ -30,6 +32,7 @@ export function normalizeTransaction(rawRecord) {
     expectedIncomeId: rawIncomeId,
     debtInstallmentId: rawDebtInstallmentId,
     debtEntryId: rawDebtEntryId,
+    importHash: sanitizeImportHash(rawImportHash),
     notes: String(rawRecord.notes || '').trim().slice(0, 500),
   };
 }
@@ -222,4 +225,11 @@ function roundMoney(value) {
 function computeSafePercent(part, total) {
   if (total <= 0) return 0;
   return Math.round((part / total) * 100);
+}
+
+function sanitizeImportHash(rawHash) {
+  if (typeof rawHash !== 'string') return null;
+  const trimmed = rawHash.trim().slice(0, 128);
+  if (!trimmed) return null;
+  return trimmed;
 }

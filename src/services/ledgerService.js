@@ -63,6 +63,29 @@ export async function upsertRemoteTransaction(transaction, session, cloudConfig)
   });
 }
 
+export async function upsertRemoteTransactionsBatch(
+  transactions,
+  session,
+  cloudConfig
+) {
+  if (!Array.isArray(transactions) || transactions.length === 0) return;
+  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
+
+  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
+  const headers = {
+    ...buildSupabaseHeaders(session, cloudConfig),
+    'Content-Type': 'application/json',
+    Prefer: 'resolution=merge-duplicates',
+  };
+
+  const rows = transactions.map((tx) => toSupabaseTransactionRow(tx, session.uid));
+  await fetch(`${baseUrl}/rest/v1/transactions`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(rows),
+  });
+}
+
 export async function deleteRemoteTransaction(transactionId, session, cloudConfig) {
   if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
 
@@ -103,6 +126,7 @@ function toSupabaseTransactionRow(transaction, userId) {
     expected_income_id: transaction.expectedIncomeId || null,
     debt_installment_id: transaction.debtInstallmentId || null,
     debt_entry_id: transaction.debtEntryId || null,
+    import_hash: transaction.importHash || null,
     notes: transaction.notes || null,
   };
 }

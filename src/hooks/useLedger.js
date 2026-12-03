@@ -13,6 +13,7 @@ import {
   loadLocalTransactions,
   saveLocalTransactions,
   upsertRemoteTransaction,
+  upsertRemoteTransactionsBatch,
 } from '../services/ledgerService';
 
 /**
@@ -238,6 +239,47 @@ export function useLedger({ session, cloudConfig }) {
     [session, cloudConfig]
   );
 
+  const importTransactionsBatch = useCallback(
+    (drafts) => {
+      if (!Array.isArray(drafts) || drafts.length === 0) return 0;
+
+      let insertedCount = 0;
+      const insertedItems = [];
+
+      setTransactions((previous) => {
+        const existingHashes = new Set();
+        for (const item of previous) {
+          if (item.importHash) existingHashes.add(item.importHash);
+        }
+
+        for (const draft of drafts) {
+          const normalized = normalizeTransaction({
+            ...draft,
+            id: generateClientUuid(),
+          });
+          if (normalized.importHash && existingHashes.has(normalized.importHash)) {
+            continue;
+          }
+          if (normalized.importHash) {
+            existingHashes.add(normalized.importHash);
+          }
+          insertedItems.push(normalized);
+        }
+
+        insertedCount = insertedItems.length;
+        if (insertedCount === 0) return previous;
+
+        upsertRemoteTransactionsBatch(insertedItems, session, cloudConfig).catch(
+          () => {}
+        );
+        return [...insertedItems, ...previous];
+      });
+
+      return insertedCount;
+    },
+    [session, cloudConfig]
+  );
+
   const clearLedgerState = useCallback(() => {
     setTransactions([]);
     hydratedUidRef.current = null;
@@ -248,6 +290,7 @@ export function useLedger({ session, cloudConfig }) {
     transactions,
     saveTransaction,
     deleteTransaction,
+    importTransactionsBatch,
     syncSettledBillTransaction,
     syncSettledIncomeTransaction,
     syncSettledInstallmentTransaction,

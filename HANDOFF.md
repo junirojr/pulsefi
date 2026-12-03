@@ -48,19 +48,23 @@
 - **Onda 2 — Extrato Retrospectivo (PR #16):**
   - Tabela `public.transactions` (`supabase/schema.sql`) com índices únicos parciais anti-dupla-contagem (`payable_bill_id`, `expected_income_id`), RLS e limpeza em `public.delete_own_account()`.
   - Domínio puro (`src/domain/ledger.js`, `src/domain/__tests__/ledger.test.js`), persistência híbrida (`src/services/ledgerService.js`), hook `useLedger` com ponte automática ao marcar conta/receita como Paga/Recebida, UI (`LedgerPanel.jsx`, `TransactionModal.jsx`) com **Previsto vs. Realizado por Categoria**, filtros e badge `Vinculada`.
-- **Onda 3 — Dívidas Formais/Informais, Parcelas & Saldo por Pessoa:**
+- **Onda 3 — Dívidas Formais/Informais, Parcelas & Saldo por Pessoa (PR #17):**
   - Tabelas `public.counterparties`, `public.debts`, `public.debt_installments` e `public.debt_entries` com índices compostos por `user_id`, RLS estrito e exclusão em `public.delete_own_account()`, além das colunas `debt_installment_id` e `debt_entry_id` em `public.transactions`.
   - Domínio puro (`src/domain/debts.js`, `src/domain/__tests__/debts.test.js`) com geração de parcelas respeitando fim de mês, cálculo de saldo aberto informal (`Σ Charges - Σ Payments`), consolidação por contraparte e integração na **Sobra Prevista** (`calculateMonthlySurplus`) com regra anti-dupla-contagem.
   - Persistência híbrida (`src/services/debtsService.js`, limpeza em `clearAccountLocalStorage()`), hooks (`useDebts`, `useLedger`) e UI acessível (`DebtsPanel.jsx`, `DebtModal.jsx`) na aba **Dívidas**.
+- **Onda 4 — Importação `.xlsx`/`.csv` + Metas & Reserva de Emergência:**
+  - Coluna `import_hash` + índice único parcial `(user_id, import_hash)` em `public.transactions` e tabela `public.savings_goals` com RLS e limpeza em `public.delete_own_account()`.
+  - Parser client-side `.csv`/`.xlsx` (`src/domain/statementImport.js`, `src/services/statementParserService.js` com `read-excel-file/browser` lazy-loaded), preview com mapeamento editável, deduplicação por `import_hash` e importação em lote no **Extrato** (`StatementImportModal.jsx`).
+  - Metas de economia e reserva (`src/domain/savingsGoals.js`, `useSavingsGoals.js`, `GoalsPanel.jsx`, `GoalModal.jsx`) conectadas à **Sobra Prevista** (`Após metas` em `ProjectedSurplusCard.jsx`) e testes em `src/domain/__tests__/wave4.test.js`.
 - **Segurança & LGPD:** `PrivacyPolicyModal`, consentimento obrigatório no cadastro, `delete_own_account()`, redirect pós-confirmação de e-mail + `public/404.html`, proteção contra CSV Injection e validação rígida de datas/valores.
 
 ---
 
-## 4. Estado Atual & Próximo Passo (Onda 4)
+## 4. Estado Atual & Próximos Passos
 
-A **Onda 3 está concluída, testada (`48/48` Vitest + `7/7` E2E local no preview) e pronta para publicação na `main`**.
+A **Onda 4 está concluída, testada (`52/52` Vitest + `5/5` E2E local no preview) e publicada na `main`**.
 
-> **Nota de banco Supabase (Onda 3):** executar o bloco da Onda 3 de `supabase/schema.sql` (`counterparties`, `debts`, `debt_installments`, `debt_entries`, alteração em `transactions` e atualização de `public.delete_own_account()`) no SQL Editor do Supabase.
+> **Nota de banco Supabase (Onda 4):** executar o bloco da Onda 4 de `supabase/schema.sql` (`import_hash` em `transactions`, tabela `public.savings_goals` e atualização de `public.delete_own_account()`) no SQL Editor do Supabase.
 
 ---
 
@@ -76,7 +80,7 @@ A **Onda 3 está concluída, testada (`48/48` Vitest + `7/7` E2E local no previe
 
 ```bash
 npm run dev      # Servidor de desenvolvimento Vite
-npm test         # Suíte Vitest (atualmente 9 arquivos, 48 testes passando)
+npm test         # Suíte Vitest (atualmente 10 arquivos, 52 testes passando)
 npm run build    # Build de produção em dist/ (injeta CSP estrita)
 npm run preview  # Preview local da build de produção (ex: --port 4173)
 ```

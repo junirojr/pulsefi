@@ -9,6 +9,7 @@ import {
   ArrowDownCircle,
   Link2,
   BarChart2,
+  Upload,
 } from 'lucide-react';
 import {
   calculateMonthlyLedgerMetrics,
@@ -52,6 +53,7 @@ export function LedgerPanel({
   payableBills,
   usdRate,
   onAddTransaction,
+  onOpenImportModal,
   onEditTransaction,
   onDeleteTransaction,
 }) {
@@ -114,14 +116,24 @@ export function LedgerPanel({
               Movimentações reais registradas + contas/receitas já quitadas no mês
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onAddTransaction}
-            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-neutral-200 active:scale-[0.98] text-neutral-950 font-semibold text-xs inline-flex items-center gap-1.5 transition-all shadow-sm"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-            Nova Transação
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenImportModal}
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-white/10 text-neutral-200 hover:text-white font-medium text-xs inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+              Importar Planilha
+            </button>
+            <button
+              type="button"
+              onClick={onAddTransaction}
+              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-neutral-200 active:scale-[0.98] text-neutral-950 font-semibold text-xs inline-flex items-center gap-1.5 transition-all shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+              Nova Transação
+            </button>
+          </div>
         </div>
 
         <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3">
