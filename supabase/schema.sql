@@ -171,6 +171,19 @@ create unique index if not exists idx_transactions_user_income_unique
   on public.transactions (user_id, expected_income_id)
   where expected_income_id is not null;
 
+-- Wave 3: Counterparties, Formal/Informal Debts, Installments & Open Entries
+alter table public.transactions
+  add column if not exists debt_installment_id uuid null,
+  add column if not exists debt_entry_id uuid null;
+
+create unique index if not exists idx_transactions_user_debt_installment_unique
+  on public.transactions (user_id, debt_installment_id)
+  where debt_installment_id is not null;
+
+create unique index if not exists idx_transactions_user_debt_entry_unique
+  on public.transactions (user_id, debt_entry_id)
+  where debt_entry_id is not null;
+
 drop trigger if exists trg_transactions_updated_at on public.transactions;
 create trigger trg_transactions_updated_at
   before update on public.transactions
@@ -199,6 +212,198 @@ create policy "transactions_delete_own"
   on public.transactions for delete to authenticated
   using (auth.uid() = user_id);
 
+-- Wave 3: Counterparties (people or entities linked to debts)
+create table if not exists public.counterparties (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 1 and 120),
+  phone_or_pix text null check (phone_or_pix is null or char_length(phone_or_pix) <= 120),
+  notes text null check (notes is null or char_length(notes) <= 500),
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_counterparties_user_name
+  on public.counterparties (user_id, name);
+
+drop trigger if exists trg_counterparties_updated_at on public.counterparties;
+create trigger trg_counterparties_updated_at
+  before update on public.counterparties
+  for each row
+  execute function public.set_updated_at();
+
+alter table public.counterparties enable row level security;
+
+drop policy if exists "counterparties_select_own" on public.counterparties;
+create policy "counterparties_select_own"
+  on public.counterparties for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "counterparties_insert_own" on public.counterparties;
+create policy "counterparties_insert_own"
+  on public.counterparties for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "counterparties_update_own" on public.counterparties;
+create policy "counterparties_update_own"
+  on public.counterparties for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "counterparties_delete_own" on public.counterparties;
+create policy "counterparties_delete_own"
+  on public.counterparties for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- Wave 3: Formal and informal debts
+create table if not exists public.debts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  counterparty_id uuid not null references public.counterparties(id) on delete cascade,
+  kind text not null check (kind in ('formal', 'informal')),
+  direction text not null check (direction in ('owe', 'owed')),
+  title text not null check (char_length(trim(title)) between 1 and 120),
+  total_amount numeric(12, 2) not null default 0 check (total_amount >= 0),
+  installments_count integer not null default 1 check (installments_count between 1 and 360),
+  first_due_date date not null,
+  notes text null check (notes is null or char_length(notes) <= 500),
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_debts_user_counterparty
+  on public.debts (user_id, counterparty_id);
+
+create index if not exists idx_debts_user_kind_direction
+  on public.debts (user_id, kind, direction);
+
+drop trigger if exists trg_debts_updated_at on public.debts;
+create trigger trg_debts_updated_at
+  before update on public.debts
+  for each row
+  execute function public.set_updated_at();
+
+alter table public.debts enable row level security;
+
+drop policy if exists "debts_select_own" on public.debts;
+create policy "debts_select_own"
+  on public.debts for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "debts_insert_own" on public.debts;
+create policy "debts_insert_own"
+  on public.debts for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "debts_update_own" on public.debts;
+create policy "debts_update_own"
+  on public.debts for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "debts_delete_own" on public.debts;
+create policy "debts_delete_own"
+  on public.debts for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- Wave 3: Formal debt installments (1/N monthly schedule)
+create table if not exists public.debt_installments (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  debt_id uuid not null references public.debts(id) on delete cascade,
+  installment_number integer not null check (installment_number >= 1),
+  total_installments integer not null check (
+    total_installments >= 1 and installment_number <= total_installments
+  ),
+  amount numeric(12, 2) not null check (amount > 0),
+  due_date date not null,
+  status text not null default 'pending' check (status in ('pending', 'paid')),
+  paid_at date null,
+  settled_transaction_id uuid null,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_debt_installments_user_due
+  on public.debt_installments (user_id, due_date);
+
+create index if not exists idx_debt_installments_user_debt
+  on public.debt_installments (user_id, debt_id, installment_number);
+
+create unique index if not exists idx_debt_installments_user_debt_number_unique
+  on public.debt_installments (user_id, debt_id, installment_number);
+
+drop trigger if exists trg_debt_installments_updated_at on public.debt_installments;
+create trigger trg_debt_installments_updated_at
+  before update on public.debt_installments
+  for each row
+  execute function public.set_updated_at();
+
+alter table public.debt_installments enable row level security;
+
+drop policy if exists "debt_installments_select_own" on public.debt_installments;
+create policy "debt_installments_select_own"
+  on public.debt_installments for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "debt_installments_insert_own" on public.debt_installments;
+create policy "debt_installments_insert_own"
+  on public.debt_installments for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "debt_installments_update_own" on public.debt_installments;
+create policy "debt_installments_update_own"
+  on public.debt_installments for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "debt_installments_delete_own" on public.debt_installments;
+create policy "debt_installments_delete_own"
+  on public.debt_installments for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- Wave 3: Informal debt open entries (charges and payments)
+create table if not exists public.debt_entries (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  debt_id uuid not null references public.debts(id) on delete cascade,
+  entry_type text not null check (entry_type in ('charge', 'payment')),
+  amount numeric(12, 2) not null check (amount > 0),
+  occurred_date date not null,
+  notes text null check (notes is null or char_length(notes) <= 500),
+  settled_transaction_id uuid null,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_debt_entries_user_debt_date
+  on public.debt_entries (user_id, debt_id, occurred_date);
+
+drop trigger if exists trg_debt_entries_updated_at on public.debt_entries;
+create trigger trg_debt_entries_updated_at
+  before update on public.debt_entries
+  for each row
+  execute function public.set_updated_at();
+
+alter table public.debt_entries enable row level security;
+
+drop policy if exists "debt_entries_select_own" on public.debt_entries;
+create policy "debt_entries_select_own"
+  on public.debt_entries for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "debt_entries_insert_own" on public.debt_entries;
+create policy "debt_entries_insert_own"
+  on public.debt_entries for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "debt_entries_update_own" on public.debt_entries;
+create policy "debt_entries_update_own"
+  on public.debt_entries for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "debt_entries_delete_own" on public.debt_entries;
+create policy "debt_entries_delete_own"
+  on public.debt_entries for delete to authenticated
+  using (auth.uid() = user_id);
+
 create or replace function public.delete_own_account()
 returns void
 language plpgsql
@@ -214,6 +419,10 @@ begin
   end if;
 
   delete from public.transactions where user_id = current_user_id;
+  delete from public.debt_entries where user_id = current_user_id;
+  delete from public.debt_installments where user_id = current_user_id;
+  delete from public.debts where user_id = current_user_id;
+  delete from public.counterparties where user_id = current_user_id;
   delete from public.expected_incomes where user_id = current_user_id;
   delete from public.payable_bills where user_id = current_user_id;
   delete from public.pulsefi_states where user_id = current_user_id;

@@ -31,6 +31,8 @@ import {
 export function useMonthlyCashflow({
   subscriptions,
   transactions = [],
+  debtInstallments = [],
+  debts = [],
   usdRate,
   session,
   cloudConfig,
@@ -114,6 +116,8 @@ export function useMonthlyCashflow({
         payableBills,
         subscriptions,
         transactions,
+        debtInstallments,
+        debts,
         targetMonth: selectedMonth,
         usdRate,
       }),
@@ -122,6 +126,8 @@ export function useMonthlyCashflow({
       payableBills,
       subscriptions,
       transactions,
+      debtInstallments,
+      debts,
       selectedMonth,
       usdRate,
     ]

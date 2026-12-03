@@ -69,6 +69,8 @@ export function TransactionModal({
         notes: formData.notes.trim(),
         payableBillId: editingTransaction?.payableBillId || null,
         expectedIncomeId: editingTransaction?.expectedIncomeId || null,
+        debtInstallmentId: editingTransaction?.debtInstallmentId || null,
+        debtEntryId: editingTransaction?.debtEntryId || null,
       },
       editingTransaction?.id || null
     );

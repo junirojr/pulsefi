@@ -45,6 +45,7 @@ export function ProjectedSurplusCard({
   const hasCashflowData =
     surplusSummary.incomeCount > 0 ||
     surplusSummary.billCount > 0 ||
+    (surplusSummary.debtInstallmentCount || 0) > 0 ||
     surplusSummary.unlinkedExpenses > 0 ||
     surplusSummary.unlinkedIncomes > 0;
 
@@ -226,16 +227,19 @@ export function ProjectedSurplusCard({
         <div className="p-3 rounded-lg bg-neutral-950/70 border border-white/[0.06] space-y-1">
           <dt className="text-[11px] text-neutral-400 flex items-center gap-1.5">
             <ArrowDownCircle className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
-            Contas &amp; Gastos Avulsos
+            Contas, Parcelas &amp; Avulsos
           </dt>
           <dd className="text-sm font-semibold font-mono text-white tabular-nums">
             {formatCurrency(
-              surplusSummary.totalPayableBills + (surplusSummary.unlinkedExpenses || 0)
+              surplusSummary.totalPayableBills +
+                (surplusSummary.totalDebtInstallments || 0) +
+                (surplusSummary.unlinkedExpenses || 0)
             )}
           </dd>
           <p className="text-[10px] text-neutral-500 font-mono">
             Pago: {formatCurrency(surplusSummary.paidBills)} • A pagar:{' '}
             {formatCurrency(surplusSummary.pendingBills)}
+            {formatOptionalInstallmentsSuffix(surplusSummary.totalDebtInstallments)}
             {formatOptionalUnlinkedSuffix(surplusSummary.unlinkedExpenses)}
           </p>
         </div>
@@ -303,6 +307,11 @@ function resolveOverdueNoun(count) {
 function resolveSubscriptionMonthNoun(count) {
   if (count === 1) return 'assinatura cobrada neste mês';
   return 'assinaturas cobradas neste mês';
+}
+
+function formatOptionalInstallmentsSuffix(totalDebtInstallments) {
+  if (!totalDebtInstallments || totalDebtInstallments <= 0) return '';
+  return ` • Parcelas: ${formatCurrency(totalDebtInstallments)}`;
 }
 
 function formatOptionalUnlinkedSuffix(unlinkedExpenses) {

@@ -1,4 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  buildInformalEntryTransactionDraft,
+  buildInstallmentTransactionDraft,
+} from '../domain/debts';
 import { normalizeTransaction } from '../domain/ledger';
 import { generateClientUuid } from '../domain/monthlyCashflow';
 import { canSyncCashflowToSupabase } from '../services/cashflowService';
@@ -153,6 +157,87 @@ export function useLedger({ session, cloudConfig }) {
     [session, cloudConfig]
   );
 
+  const syncSettledInstallmentTransaction = useCallback(
+    (installment, debt, counterparty, nextStatus, paidDate) => {
+      if (nextStatus === 'paid') {
+        const candidateId = generateClientUuid();
+        const draft = buildInstallmentTransactionDraft({
+          installment,
+          debt,
+          counterparty,
+          paidDate,
+        });
+        const linkedTx = normalizeTransaction({
+          ...draft,
+          id: candidateId,
+        });
+
+        setTransactions((previous) => {
+          const alreadyLinked = previous.find(
+            (entry) => entry.debtInstallmentId === installment.id
+          );
+          if (alreadyLinked) return previous;
+          upsertRemoteTransaction(linkedTx, session, cloudConfig).catch(() => {});
+          return [linkedTx, ...previous];
+        });
+        return candidateId;
+      }
+
+      setTransactions((previous) => {
+        const linked = previous.find(
+          (entry) => entry.debtInstallmentId === installment.id
+        );
+        if (!linked) return previous;
+        deleteRemoteTransaction(linked.id, session, cloudConfig).catch(() => {});
+        return previous.filter((entry) => entry.id !== linked.id);
+      });
+      return null;
+    },
+    [session, cloudConfig]
+  );
+
+  const syncInformalDebtPaymentTransaction = useCallback(
+    (debtEntry, debt, counterparty, action = 'add') => {
+      if (action === 'delete') {
+        setTransactions((previous) => {
+          const linked = previous.find(
+            (entry) => entry.debtEntryId === debtEntry.id
+          );
+          if (!linked) return previous;
+          deleteRemoteTransaction(linked.id, session, cloudConfig).catch(
+            () => {}
+          );
+          return previous.filter((entry) => entry.id !== linked.id);
+        });
+        return null;
+      }
+
+      if (debtEntry.entryType !== 'payment') return null;
+
+      const candidateId = generateClientUuid();
+      const draft = buildInformalEntryTransactionDraft({
+        entry: debtEntry,
+        debt,
+        counterparty,
+      });
+      const linkedTx = normalizeTransaction({
+        ...draft,
+        id: candidateId,
+      });
+
+      setTransactions((previous) => {
+        const alreadyLinked = previous.find(
+          (entry) => entry.debtEntryId === debtEntry.id
+        );
+        if (alreadyLinked) return previous;
+        upsertRemoteTransaction(linkedTx, session, cloudConfig).catch(() => {});
+        return [linkedTx, ...previous];
+      });
+      return candidateId;
+    },
+    [session, cloudConfig]
+  );
+
   const clearLedgerState = useCallback(() => {
     setTransactions([]);
     hydratedUidRef.current = null;
@@ -165,6 +250,8 @@ export function useLedger({ session, cloudConfig }) {
     deleteTransaction,
     syncSettledBillTransaction,
     syncSettledIncomeTransaction,
+    syncSettledInstallmentTransaction,
+    syncInformalDebtPaymentTransaction,
     clearLedgerState,
   };
 }

@@ -12,6 +12,10 @@ export function normalizeTransaction(rawRecord) {
   const rawBillId = rawRecord.payableBillId ?? rawRecord.payable_bill_id ?? null;
   const rawIncomeId =
     rawRecord.expectedIncomeId ?? rawRecord.expected_income_id ?? null;
+  const rawDebtInstallmentId =
+    rawRecord.debtInstallmentId ?? rawRecord.debt_installment_id ?? null;
+  const rawDebtEntryId =
+    rawRecord.debtEntryId ?? rawRecord.debt_entry_id ?? null;
 
   return {
     id: rawRecord.id || generateClientUuid(),
@@ -24,6 +28,8 @@ export function normalizeTransaction(rawRecord) {
     fundingSource: String(rawFunding || '').trim().slice(0, 60),
     payableBillId: rawBillId,
     expectedIncomeId: rawIncomeId,
+    debtInstallmentId: rawDebtInstallmentId,
+    debtEntryId: rawDebtEntryId,
     notes: String(rawRecord.notes || '').trim().slice(0, 500),
   };
 }
@@ -90,7 +96,10 @@ export function calculateMonthlyLedgerMetrics(transactions, targetMonth) {
 
     totalExpense += tx.amount;
     accountEntry.expense += tx.amount;
-    if (!tx.payableBillId) {
+    const isLinkedCommitmentExpense = Boolean(
+      tx.payableBillId || tx.debtInstallmentId
+    );
+    if (!isLinkedCommitmentExpense) {
       unlinkedExpense += tx.amount;
     }
     accountMap.set(accountKey, accountEntry);
