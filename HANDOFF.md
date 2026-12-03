@@ -64,15 +64,33 @@
 
 A **Onda 4 está concluída, testada (`52/52` Vitest + `5/5` E2E local no preview) e publicada na `main`**.
 
-> **Nota de banco Supabase (Onda 4):** executar o bloco da Onda 4 de `supabase/schema.sql` (`import_hash` em `transactions`, tabela `public.savings_goals` e atualização de `public.delete_own_account()`) no SQL Editor do Supabase.
+> **Nota de banco Supabase (Onda 4):** bloco da Onda 4 de `supabase/schema.sql` já aplicado em produção (`import_hash` em `transactions`, `public.savings_goals` e `public.delete_own_account()` atualizada). Ondas 1–4 estão todas aplicadas no banco.
+
+> **Pendência de QA:** o fluxo `.xlsx` ainda não foi exercitado no navegador (E2E cobriu apenas `.csv`). Testar com uma planilha sintética ou real (nunca versionar extratos reais no repositório).
 
 ---
 
-## 5. Roadmap Futuro (Onda 4 — Referência do `financ-ia`)
+## 5. Roadmap Futuro — Onda 5 (backlog priorizável)
 
-- **Onda 4 — Importação `.xlsx`/`.csv` + Metas/Reserva + Insights sob Demanda:**
-  - Importação client-side de planilhas com preview, mapeamento e deduplicação por `import_hash` único por `user_id`.
-  - Metas de economia / reserva de emergência vinculadas à Sobra Prevista.
+Ideias registradas para implementação futura. Cada item deve seguir o mesmo ciclo das ondas anteriores: migration idempotente (se houver tabela), domínio puro + Vitest, persistência híbrida (`localStorage` + Supabase, limpeza em `clearAccountLocalStorage()` e `delete_own_account()`), UI acessível PT-BR, validação local (`npm test`, `npm run build`, E2E em `npx vite preview --port 4173`) e PR.
+
+1. **Categorização automática por regras**
+   - Regras do usuário (ex.: descrição contém `UBER` → categoria `Transporte`), com prioridade e opção ativa/inativa.
+   - Aplicadas na importação de planilhas (`StatementImportModal`) e no Extrato (aplicar em lote nas transações sem categoria).
+   - Tabela sugerida: `public.categorization_rules` (`user_id`, `pattern`, `match_type`, `category`, `priority`, `is_active`) com RLS estrito.
+   - Domínio puro sugerido: `src/domain/categorizationRules.js`.
+2. **Relatório mensal exportável**
+   - Exportação (PDF e/ou CSV) do mês selecionado: Sobra Prevista, Previsto vs. Realizado por categoria, saldo por contraparte (Dívidas) e progresso das Metas.
+   - Reaproveitar `escapeCsvField` (proteção contra CSV Injection) em `src/services/transferService.js`; avaliar geração de PDF client-side sem nova dependência pesada (ex.: `window.print()` com folha de estilo de impressão).
+   - Sem nova tabela (somente leitura dos dados existentes).
+3. **Recorrência inteligente**
+   - Detectar lançamentos repetidos no Extrato (mesma descrição normalizada, valor similar, intervalo ~mensal) e sugerir criar conta a pagar ou receita recorrente.
+   - Ação de 1 clique para aceitar a sugestão, sem duplicar itens já existentes (anti-dupla-contagem com `payable_bill_id` / `expected_income_id`).
+   - Domínio puro sugerido: `src/domain/recurrenceDetection.js`; sem nova tabela no MVP.
+
+### Itens técnicos de manutenção (oportunistas)
+- Teste de `.xlsx` real no navegador (ver pendência de QA acima).
+- Rodar `npm audit` e avaliar as vulnerabilidades reportadas após `npm install read-excel-file` (6 no total; verificar se vêm de devDependencies ou da nova dependência).
 
 ---
 
