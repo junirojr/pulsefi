@@ -1,6 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { STORAGE_KEYS } from '../domain/constants';
-import { advanceBillingDate, normalizeSubscription } from '../domain/subscriptions';
+import {
+  advanceBillingDate,
+  normalizeSubscription,
+  toIsoDate,
+} from '../domain/subscriptions';
 import { readStorageJSON, writeStorageJSON } from '../services/storageService';
 
 /**
@@ -21,10 +25,19 @@ export function useSubscriptions() {
     });
 
     setSubscriptions((previousList) =>
-      upsertSubscriptionInList(previousList, normalized, existingId)
+      upsertSubscriptionWithPriceHistory(previousList, normalized, existingId)
     );
 
     return normalized;
+  }, []);
+
+  const updateSubscriptionStatus = useCallback((subscriptionId, nextStatus) => {
+    setSubscriptions((previousList) =>
+      previousList.map((entry) => {
+        if (entry.id !== subscriptionId) return entry;
+        return normalizeSubscription({ ...entry, status: nextStatus });
+      })
+    );
   }, []);
 
   const deleteSubscription = useCallback((subscriptionId) => {
@@ -64,6 +77,7 @@ export function useSubscriptions() {
   return {
     subscriptions,
     saveSubscription,
+    updateSubscriptionStatus,
     deleteSubscription,
     restoreSubscription,
     markAsPaid,
@@ -80,13 +94,36 @@ function loadInitialSubscriptions() {
   return [];
 }
 
-function upsertSubscriptionInList(previousList, normalized, existingId) {
+function upsertSubscriptionWithPriceHistory(previousList, normalized, existingId) {
   if (!existingId) return [...previousList, normalized];
 
   return previousList.map((entry) => {
-    if (entry.id === existingId) return normalized;
-    return entry;
+    if (entry.id !== existingId) return entry;
+
+    const existingHistory = readExistingPriceHistory(entry);
+    const didPriceChange =
+      entry.price !== normalized.price || entry.currency !== normalized.currency;
+
+    if (!didPriceChange) {
+      return { ...normalized, priceHistory: existingHistory };
+    }
+
+    const updatedHistory = [
+      ...existingHistory,
+      {
+        date: toIsoDate(new Date()),
+        price: entry.price,
+        currency: entry.currency,
+      },
+    ].slice(-24);
+
+    return { ...normalized, priceHistory: updatedHistory };
   });
+}
+
+function readExistingPriceHistory(entry) {
+  if (Array.isArray(entry.priceHistory)) return entry.priceHistory;
+  return [];
 }
 
 function applyUpdatedDueDateIfMatch(entry, targetId, nextDueDate) {

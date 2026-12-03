@@ -10,6 +10,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Streaming',
+    manageUrl: 'https://www.netflix.com/youraccount',
     keywords: ['filmes', 'series', 'streaming'],
   },
   {
@@ -18,6 +19,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Streaming',
+    manageUrl: 'https://www.spotify.com/account/overview/',
     keywords: ['musica', 'audio', 'podcast'],
   },
   {
@@ -26,6 +28,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Streaming',
+    manageUrl: 'https://www.youtube.com/paid_memberships',
     keywords: ['video', 'youtube music', 'google'],
   },
   {
@@ -34,6 +37,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Streaming',
+    manageUrl: 'https://www.amazon.com.br/mc',
     keywords: ['prime video', 'frete', 'amazon'],
   },
   {
@@ -42,6 +46,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Streaming',
+    manageUrl: 'https://www.disneyplus.com/account',
     keywords: ['disney plus', 'star+', 'espn'],
   },
   {
@@ -50,6 +55,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Streaming',
+    manageUrl: 'https://www.max.com/settings/subscription',
     keywords: ['hbo', 'hbo max', 'warner'],
   },
   {
@@ -58,6 +64,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Streaming',
+    manageUrl: 'https://minhaconta.globo.com/',
     keywords: ['globo', 'novela', 'tv'],
   },
   {
@@ -66,6 +73,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Streaming',
+    manageUrl: 'https://apps.apple.com/account/subscriptions',
     keywords: ['apple', 'tv plus'],
   },
   {
@@ -74,6 +82,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Streaming',
+    manageUrl: 'https://apps.apple.com/account/subscriptions',
     keywords: ['apple music', 'icloud', 'arcade'],
   },
   {
@@ -82,6 +91,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Streaming',
+    manageUrl: 'https://www.mercadolivre.com.br/assinaturas',
     keywords: ['mercado livre', 'meli plus', 'disney'],
   },
   {
@@ -90,6 +100,7 @@ export const POPULAR_SERVICES = [
     currency: 'USD',
     cycle: 'monthly',
     category: 'Software & Nuvem',
+    manageUrl: 'https://chatgpt.com/#settings/Subscription',
     keywords: ['openai', 'ia', 'ai', 'gpt'],
   },
   {
@@ -98,6 +109,7 @@ export const POPULAR_SERVICES = [
     currency: 'USD',
     cycle: 'monthly',
     category: 'Software & Nuvem',
+    manageUrl: 'https://claude.ai/settings/billing',
     keywords: ['anthropic', 'ia', 'ai'],
   },
   {
@@ -106,6 +118,7 @@ export const POPULAR_SERVICES = [
     currency: 'USD',
     cycle: 'monthly',
     category: 'Software & Nuvem',
+    manageUrl: 'https://github.com/settings/billing',
     keywords: ['dev', 'codigo', 'ia', 'microsoft'],
   },
   {
@@ -114,6 +127,7 @@ export const POPULAR_SERVICES = [
     currency: 'USD',
     cycle: 'monthly',
     category: 'Software & Nuvem',
+    manageUrl: 'https://www.cursor.com/settings',
     keywords: ['ide', 'dev', 'ia', 'codigo'],
   },
   {
@@ -122,6 +136,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Software & Nuvem',
+    manageUrl: 'https://one.google.com/settings',
     keywords: ['drive', 'nuvem', 'armazenamento', 'gemini'],
   },
   {
@@ -130,6 +145,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Software & Nuvem',
+    manageUrl: 'https://www.icloud.com/settings/',
     keywords: ['apple', 'nuvem', 'backup', 'iphone'],
   },
   {
@@ -138,6 +154,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Software & Nuvem',
+    manageUrl: 'https://account.microsoft.com/services',
     keywords: ['office', 'word', 'excel', 'onedrive'],
   },
   {
@@ -146,6 +163,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Software & Nuvem',
+    manageUrl: 'https://www.canva.com/settings/billing-and-teams',
     keywords: ['design', 'arte', 'social media'],
   },
   {
@@ -154,6 +172,7 @@ export const POPULAR_SERVICES = [
     currency: 'BRL',
     cycle: 'monthly',
     category: 'Software & Nuvem',
+    manageUrl: 'https://account.adobe.com/plans',
     keywords: ['photoshop', 'premiere', 'illustrator', 'design'],
   },
   {
@@ -162,6 +181,7 @@ export const POPULAR_SERVICES = [
     currency: 'USD',
     cycle: 'monthly',
     category: 'Software & Nuvem',
+    manageUrl: 'https://www.figma.com/settings',
     keywords: ['ui', 'ux', 'design', 'prototipo'],
   },
   {
@@ -170,6 +190,7 @@ export const POPULAR_SERVICES = [
     currency: 'USD',
     cycle: 'monthly',
     category: 'Software & Nuvem',
+    manageUrl: 'https://www.notion.so/my-account',
     keywords: ['notas', 'produtividade', 'wiki'],
   },
   {

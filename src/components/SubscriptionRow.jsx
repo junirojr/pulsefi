@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Edit3, Trash2 } from 'lucide-react';
+import { CheckCircle2, Edit3, Trash2, ExternalLink } from 'lucide-react';
 import { CATEGORY_META } from '../domain/constants';
 import { formatCurrency, formatShortDate } from '../domain/formatters';
 import { getDaysUntil, getMonthlyEquivalentBRL } from '../domain/subscriptions';
@@ -25,10 +25,12 @@ export function SubscriptionRow({
   const showMonthlyEquivalent =
     subscription.currency === 'USD' || subscription.cycle === 'annual';
 
-  const borderClass = resolveRowBorderClass(daysUntil);
+  const borderClass = resolveRowBorderClass(daysUntil, subscription.status);
+  const rowOpacityClass = resolveRowOpacityClass(subscription.status);
   const cycleBadgeLabel = resolveCycleBadgeLabel(subscription.cycle);
   const cycleUnitSuffix = resolveCycleUnitSuffix(subscription.cycle);
   const workspaceBadgeClass = resolveWorkspaceBadgeClass(subscription.workspace);
+  const priceDeltaPercent = computeSubscriptionPriceDelta(subscription);
   const mobileSubtext = resolveMobilePriceSubtext(
     showMonthlyEquivalent,
     monthlyBrlEquivalent
@@ -38,7 +40,7 @@ export function SubscriptionRow({
     <li>
       <article
         aria-label={subscription.name}
-        className={`group bg-neutral-900/60 hover:bg-neutral-900 border rounded-xl px-4 py-3.5 transition-all duration-150 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${borderClass}`}
+        className={`group bg-neutral-900/60 hover:bg-neutral-900 border rounded-xl px-4 py-3.5 transition-all duration-150 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${borderClass} ${rowOpacityClass}`}
       >
         {/* Identity, Workspace & Category */}
         <div className="flex items-start sm:items-center justify-between gap-3 min-w-0">
@@ -66,6 +68,20 @@ export function SubscriptionRow({
                 >
                   {subscription.workspace}
                 </span>
+                <SubscriptionStatusPill
+                  status={subscription.status}
+                  daysUntil={daysUntil}
+                />
+                {priceDeltaPercent !== null && (
+                  <span
+                    title="Variação de preço desde o cadastro inicial"
+                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${resolvePriceDeltaBadgeClass(
+                      priceDeltaPercent
+                    )}`}
+                  >
+                    {formatSignedDelta(priceDeltaPercent)}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2 mt-0.5 text-[11px] text-neutral-500">
                 <span className="truncate">{subscription.category}</span>
@@ -74,6 +90,11 @@ export function SubscriptionRow({
                   {subscription.cardMeta || 'Renovação automática'}
                 </span>
               </div>
+              {subscription.notes && (
+                <p className="text-[10px] text-neutral-400 mt-1 truncate">
+                  {subscription.notes}
+                </p>
+              )}
             </div>
           </div>
 
@@ -110,6 +131,18 @@ export function SubscriptionRow({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-1">
+            {subscription.manageUrl && (
+              <a
+                href={subscription.manageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Gerenciar ou cancelar ${subscription.name}`}
+                title="Abrir página de gerenciamento / cancelamento"
+                className="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 p-1.5 rounded-md bg-neutral-800/70 sm:bg-transparent text-neutral-400 hover:text-emerald-400 hover:bg-neutral-800 transition-colors flex items-center justify-center"
+              >
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            )}
             <button
               type="button"
               onClick={() => onMarkAsPaid(subscription)}
@@ -179,7 +212,75 @@ function resolveUpcomingDueBadgeLabel(daysUntil) {
   return `Vence em ${daysUntil}d`;
 }
 
-function resolveRowBorderClass(daysUntil) {
+function SubscriptionStatusPill({ status, daysUntil }) {
+  if (status === 'trial') {
+    const countdown = resolveTrialCountdown(daysUntil);
+    return (
+      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+        {countdown}
+      </span>
+    );
+  }
+  if (status === 'canceling') {
+    return (
+      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">
+        Cancelar
+      </span>
+    );
+  }
+  if (status === 'paused') {
+    return (
+      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400 border border-white/10">
+        Pausada
+      </span>
+    );
+  }
+  return null;
+}
+
+function resolveTrialCountdown(daysUntil) {
+  if (daysUntil < 0) return 'Trial encerrado';
+  if (daysUntil === 0) return 'Trial acaba hoje';
+  return `Trial • ${daysUntil}d`;
+}
+
+function computeSubscriptionPriceDelta(subscription) {
+  if (!Array.isArray(subscription.priceHistory) || subscription.priceHistory.length === 0) {
+    return null;
+  }
+  const initialPrice = Number(subscription.priceHistory[0].price);
+  if (!Number.isFinite(initialPrice) || initialPrice <= 0) return null;
+  const deltaPercent = Math.round(
+    ((subscription.price - initialPrice) / initialPrice) * 100
+  );
+  if (deltaPercent === 0) return null;
+  return deltaPercent;
+}
+
+function resolvePriceDeltaBadgeClass(deltaPercent) {
+  if (deltaPercent > 0) {
+    return 'bg-rose-500/10 text-rose-300 border-rose-500/20';
+  }
+  return 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20';
+}
+
+function formatSignedDelta(deltaPercent) {
+  if (deltaPercent > 0) return `+${deltaPercent}%`;
+  return `${deltaPercent}%`;
+}
+
+function resolveRowOpacityClass(status) {
+  if (status === 'paused') return 'opacity-65';
+  return '';
+}
+
+function resolveRowBorderClass(daysUntil, status) {
+  if (status === 'paused') {
+    return 'border-white/[0.05] hover:border-white/[0.1]';
+  }
+  if (status === 'trial') {
+    return 'border-amber-500/40 hover:border-amber-400/60';
+  }
   if (daysUntil >= 0 && daysUntil <= 7) {
     return 'border-amber-500/30 hover:border-amber-500/50';
   }

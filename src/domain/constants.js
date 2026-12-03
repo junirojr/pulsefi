@@ -10,6 +10,7 @@
 export const STORAGE_KEYS = {
   SUBSCRIPTIONS: 'subtrack_subscriptions_v2',
   CUSTOM_CATEGORIES: 'pulsefi_custom_categories_v1',
+  MONTHLY_HISTORY: 'pulsefi_monthly_history_v1',
   USD_RATE: 'pulsefi_usd_rate_v1',
   MONTHLY_BUDGET: 'pulsefi_monthly_budget_v1',
   AUTH_SESSION: 'pulsefi_auth_session_v1',
@@ -17,6 +18,13 @@ export const STORAGE_KEYS = {
   ALERT_PREFS: 'pulsefi_alert_prefs_v1',
   LAST_NOTIFIED: 'pulsefi_last_notified_v1',
 };
+
+export const SUBSCRIPTION_STATUSES = [
+  { id: 'active', label: 'Ativa' },
+  { id: 'trial', label: 'Teste Grátis (Trial)' },
+  { id: 'canceling', label: 'Cancelar antes de renovar' },
+  { id: 'paused', label: 'Pausada' },
+];
 
 export const CUSTOM_CATEGORY_COLORS = [
   '#06b6d4',

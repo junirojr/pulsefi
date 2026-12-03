@@ -5,6 +5,7 @@ import {
   CURRENCIES,
   CUSTOM_CATEGORY_COLORS,
   DEFAULT_PAYMENT_METHOD,
+  SUBSCRIPTION_STATUSES,
 } from '../domain/constants';
 import { formatCurrency, formatRateBR } from '../domain/formatters';
 import { getOffsetDate } from '../domain/subscriptions';
@@ -95,6 +96,7 @@ export function SubscriptionModal({
       currency: service.currency,
       cycle: service.cycle,
       category: service.category,
+      manageUrl: service.manageUrl || previous.manageUrl,
     }));
     setDidAutoFill(true);
     setIsSuggestionsOpen(false);
@@ -491,11 +493,77 @@ export function SubscriptionModal({
                 onChange={(changeEvent) =>
                   updateField('cardMeta', changeEvent.target.value)
                 }
-                placeholder="ex: Mastercard •• 4242"
+                placeholder="ex: Nubank, Mastercard •• 4242, Pix"
                 className="w-full min-h-[42px] sm:min-h-0 bg-neutral-950 border border-white/[0.1] rounded-lg py-2 px-3 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/40 transition-colors"
               />
             </div>
           </fieldset>
+
+          <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <legend className="sr-only">Status e link de cancelamento</legend>
+            <div>
+              <label
+                htmlFor="sub-form-status"
+                className="block text-[11px] font-medium text-neutral-300 mb-1"
+              >
+                Status
+              </label>
+              <select
+                id="sub-form-status"
+                value={formData.status}
+                onChange={(changeEvent) =>
+                  updateField('status', changeEvent.target.value)
+                }
+                className="w-full min-h-[42px] sm:min-h-0 bg-neutral-950 border border-white/[0.1] rounded-lg py-2 px-3 text-xs text-white focus:outline-none focus:border-white/40 transition-colors"
+              >
+                {SUBSCRIPTION_STATUSES.map((statusOption) => (
+                  <option key={statusOption.id} value={statusOption.id}>
+                    {statusOption.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="sub-form-manageurl"
+                className="block text-[11px] font-medium text-neutral-300 mb-1"
+              >
+                Link de Cancelamento / Conta
+              </label>
+              <input
+                id="sub-form-manageurl"
+                type="url"
+                maxLength={300}
+                value={formData.manageUrl}
+                onChange={(changeEvent) =>
+                  updateField('manageUrl', changeEvent.target.value)
+                }
+                placeholder="https://..."
+                className="w-full min-h-[42px] sm:min-h-0 bg-neutral-950 border border-white/[0.1] rounded-lg py-2 px-3 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/40 transition-colors"
+              />
+            </div>
+          </fieldset>
+
+          <div>
+            <label
+              htmlFor="sub-form-notes"
+              className="block text-[11px] font-medium text-neutral-300 mb-1"
+            >
+              Notas (opcional)
+            </label>
+            <input
+              id="sub-form-notes"
+              type="text"
+              maxLength={240}
+              value={formData.notes}
+              onChange={(changeEvent) =>
+                updateField('notes', changeEvent.target.value)
+              }
+              placeholder="ex: Plano anual com desconto, dividir com irmão..."
+              className="w-full min-h-[42px] sm:min-h-0 bg-neutral-950 border border-white/[0.1] rounded-lg py-2 px-3 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white/40 transition-colors"
+            />
+          </div>
 
           <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-2">
             <button
@@ -531,6 +599,9 @@ function buildInitialForm(editingSub, initialPreset, defaultWorkspace) {
       workspace: editingSub.workspace || 'Pessoal',
       dueDate: editingSub.dueDate,
       cardMeta: editingSub.cardMeta || DEFAULT_PAYMENT_METHOD,
+      status: editingSub.status || 'active',
+      manageUrl: editingSub.manageUrl || '',
+      notes: editingSub.notes || '',
     };
   }
 
@@ -544,6 +615,9 @@ function buildInitialForm(editingSub, initialPreset, defaultWorkspace) {
       workspace: resolveDefaultWorkspace(defaultWorkspace),
       dueDate: getOffsetDate(15),
       cardMeta: DEFAULT_PAYMENT_METHOD,
+      status: 'active',
+      manageUrl: initialPreset.manageUrl || '',
+      notes: '',
     };
   }
 
@@ -556,6 +630,9 @@ function buildInitialForm(editingSub, initialPreset, defaultWorkspace) {
     workspace: resolveDefaultWorkspace(defaultWorkspace),
     dueDate: getOffsetDate(15),
     cardMeta: DEFAULT_PAYMENT_METHOD,
+    status: 'active',
+    manageUrl: '',
+    notes: '',
   };
 }
 
