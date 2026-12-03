@@ -7,7 +7,7 @@ import React, {
   Suspense,
   lazy,
 } from 'react';
-import { ShieldCheck, SearchX, Plus } from 'lucide-react';
+import { ShieldCheck, SearchX, Plus, List, Calendar, Sparkles } from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
   calculateCategoryBreakdown,
@@ -16,6 +16,12 @@ import {
   getOffsetDate,
   normalizeSubscription,
 } from './domain/subscriptions';
+import {
+  calculatePausedSavings,
+  calculatePaymentMethodBreakdown,
+  calculatePersonalInflation,
+  findTopBudgetVillain,
+} from './domain/insights';
 import { DEFAULT_PAYMENT_METHOD } from './domain/constants';
 import { formatCurrency, formatRateBR, formatShortDate } from './domain/formatters';
 import {
@@ -26,6 +32,7 @@ import {
 import { inspectAuthRedirectStatus } from './services/cloudSyncService';
 import { useSubscriptions } from './hooks/useSubscriptions';
 import { useCustomCategories } from './hooks/useCustomCategories';
+import { useMonthlyHistory } from './hooks/useMonthlyHistory';
 import { useUsdRate } from './hooks/useUsdRate';
 import { useMonthlyBudget } from './hooks/useMonthlyBudget';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -49,6 +56,13 @@ const CategoryDistributionCard = lazy(() =>
 const CashflowProjectionCard = lazy(() =>
   import('./components/CashflowProjectionCard')
 );
+const InsightsPanelCard = lazy(() => import('./components/InsightsPanelCard'));
+const BillingCalendarCard = lazy(() =>
+  import('./components/BillingCalendarCard')
+);
+const SubscriptionAuditModal = lazy(() =>
+  import('./components/SubscriptionAuditModal')
+);
 const SubscriptionModal = lazy(() => import('./components/SubscriptionModal'));
 const CloudAccountModal = lazy(() => import('./components/CloudAccountModal'));
 const PrivacyPolicyModal = lazy(() => import('./components/PrivacyPolicyModal'));
@@ -62,6 +76,7 @@ export default function App() {
   const {
     subscriptions,
     saveSubscription,
+    updateSubscriptionStatus,
     deleteSubscription,
     restoreSubscription,
     markAsPaid,
@@ -89,6 +104,24 @@ export default function App() {
   const { toast, showToast, dismissToast } = useToast();
   const alerts = useAlerts(subscriptions, usdRate);
 
+  const allPausedSavings = useMemo(
+    () => calculatePausedSavings(subscriptions, usdRate),
+    [subscriptions, usdRate]
+  );
+
+  const allMetrics = useMemo(
+    () => calculateFinancialMetrics(subscriptions, usdRate),
+    [subscriptions, usdRate]
+  );
+
+  const { history: monthlyHistory, clearHistory: clearMonthlyHistory } =
+    useMonthlyHistory({
+      monthlyTotal: allMetrics.monthlyTotal,
+      savedMonthly: allPausedSavings.monthlySaved,
+      activeCount: allMetrics.count,
+      pausedCount: allMetrics.pausedCount,
+    });
+
   const handleApplyRemoteState = useCallback(
     (remoteSnapshot) => {
       if (Array.isArray(remoteSnapshot.subscriptions)) {
@@ -112,12 +145,15 @@ export default function App() {
   const handleClearLocalSessionState = useCallback(() => {
     clearAll();
     clearCustomCategories();
+    clearMonthlyHistory();
     resetRate();
     clearBudget();
     alerts.resetAlertPrefs();
     setActiveWorkspace('ALL');
     setActiveCategory('ALL');
     setSearchQuery('');
+    setPlansViewMode('list');
+    setIsAuditModalOpen(false);
     setIsModalOpen(false);
     setEditingSub(null);
     setPresetService(null);
@@ -125,6 +161,7 @@ export default function App() {
   }, [
     clearAll,
     clearCustomCategories,
+    clearMonthlyHistory,
     resetRate,
     clearBudget,
     alerts.resetAlertPrefs,
@@ -148,6 +185,8 @@ export default function App() {
   const [editingSub, setEditingSub] = useState(null);
   const [presetService, setPresetService] = useState(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
+  const [plansViewMode, setPlansViewMode] = useState('list');
   const [hasDismissedWelcome, setHasDismissedWelcome] = useState(false);
   const [emailRedirectStatus, setEmailRedirectStatus] = useState(() =>
     inspectAuthRedirectStatus()
@@ -216,6 +255,27 @@ export default function App() {
     [workspaceSubscriptions, usdRate]
   );
 
+  const paymentBreakdown = useMemo(
+    () => calculatePaymentMethodBreakdown(workspaceSubscriptions, usdRate),
+    [workspaceSubscriptions, usdRate]
+  );
+
+  const topVillain = useMemo(
+    () =>
+      findTopBudgetVillain(workspaceSubscriptions, metrics.monthlyTotal, usdRate),
+    [workspaceSubscriptions, metrics.monthlyTotal, usdRate]
+  );
+
+  const personalInflation = useMemo(
+    () => calculatePersonalInflation(workspaceSubscriptions, usdRate),
+    [workspaceSubscriptions, usdRate]
+  );
+
+  const pausedSavings = useMemo(
+    () => calculatePausedSavings(workspaceSubscriptions, usdRate),
+    [workspaceSubscriptions, usdRate]
+  );
+
   const filteredSubscriptions = useMemo(
     () =>
       filterAndSortSubscriptions(workspaceSubscriptions, {
@@ -259,6 +319,11 @@ export default function App() {
     return created;
   };
 
+  const handleUpdateSubscriptionStatus = (subscriptionId, nextStatus) => {
+    updateSubscriptionStatus(subscriptionId, nextStatus);
+    showToast(resolveStatusToastMessage(nextStatus));
+  };
+
   const applyCatalogSelection = (selectedServices) => {
     if (!Array.isArray(selectedServices) || selectedServices.length === 0) return;
 
@@ -273,6 +338,7 @@ export default function App() {
         workspace: 'Pessoal',
         dueDate: getOffsetDate(7 + index * 3),
         cardMeta: DEFAULT_PAYMENT_METHOD,
+        manageUrl: service.manageUrl || '',
       })
     );
     replaceAll(importedSubscriptions);
@@ -545,63 +611,143 @@ export default function App() {
               />
             </Suspense>
 
-            <SubscriptionFilters
-              searchInputRef={searchInputRef}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              activeCategory={activeCategory}
-              onCategoryChange={setActiveCategory}
-              categories={allCategories}
-              visibleCount={filteredSubscriptions.length}
-            />
-
-            {hasVisibleSubscriptions && (
-              <ul className="space-y-2" role="list">
-                {filteredSubscriptions.map((subscription) => (
-                  <SubscriptionRow
-                    key={subscription.id}
-                    subscription={subscription}
-                    usdRate={usdRate}
-                    categoryMetaMap={categoryMetaMap}
-                    onMarkAsPaid={handleMarkAsPaid}
-                    onEdit={handleOpenEditModal}
-                    onDelete={handleDelete}
-                  />
-                ))}
-              </ul>
+            {subscriptions.length > 0 && (
+              <Suspense
+                fallback={
+                  <div className="h-44 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                }
+              >
+                <InsightsPanelCard
+                  topVillain={topVillain}
+                  paymentBreakdown={paymentBreakdown}
+                  personalInflation={personalInflation}
+                  pausedSavings={pausedSavings}
+                  monthlyHistory={monthlyHistory}
+                />
+              </Suspense>
             )}
 
-            {!hasVisibleSubscriptions && subscriptions.length > 0 && (
-              <div className="text-center py-12 px-4 bg-neutral-900/40 rounded-xl border border-dashed border-white/10">
-                <div className="w-10 h-10 mx-auto rounded-lg bg-neutral-800/80 flex items-center justify-center text-neutral-400 mb-3">
-                  <SearchX className="w-5 h-5" aria-hidden="true" />
-                </div>
-                <h3 className="text-xs font-semibold text-neutral-200">
-                  {resolveEmptyStateTitle(subscriptions.length)}
-                </h3>
-                <p className="text-[11px] text-neutral-500 mt-1 max-w-xs mx-auto">
-                  {resolveEmptyStateDescription(subscriptions.length)}
-                </p>
-                <div className="mt-4 flex items-center justify-center gap-3">
-                  {activeWorkspace !== 'ALL' && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveWorkspace('ALL')}
-                      className="min-h-[36px] text-xs text-emerald-400 hover:text-emerald-300 underline font-medium"
-                    >
-                      Ver todos os workspaces
-                    </button>
-                  )}
+            {/* View Mode Toggle (List vs Calendar) & Subscription Audit */}
+            {subscriptions.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  role="tablist"
+                  aria-label="Modo de visualização das assinaturas"
+                  className="inline-flex items-center gap-1 bg-neutral-900/80 p-1 rounded-lg border border-white/[0.08]"
+                >
                   <button
                     type="button"
-                    onClick={handleOpenAddModal}
-                    className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-neutral-200 text-neutral-950 font-medium text-xs inline-flex items-center gap-1.5 transition-colors"
+                    role="tab"
+                    aria-selected={plansViewMode === 'list'}
+                    onClick={() => setPlansViewMode('list')}
+                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                      plansViewMode === 'list'
+                    )}`}
                   >
-                    <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                    Nova Assinatura
+                    <List className="w-3.5 h-3.5" aria-hidden="true" />
+                    Lista
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={plansViewMode === 'calendar'}
+                    onClick={() => setPlansViewMode('calendar')}
+                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                      plansViewMode === 'calendar'
+                    )}`}
+                  >
+                    <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                    Calendário
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsAuditModalOpen(true)}
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  Faxina de Assinaturas
+                </button>
               </div>
+            )}
+
+            {plansViewMode === 'calendar' && subscriptions.length > 0 && (
+              <Suspense
+                fallback={
+                  <div className="h-72 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                }
+              >
+                <BillingCalendarCard
+                  subscriptions={workspaceSubscriptions}
+                  usdRate={usdRate}
+                  onMarkAsPaid={handleMarkAsPaid}
+                  onEdit={handleOpenEditModal}
+                />
+              </Suspense>
+            )}
+
+            {plansViewMode === 'list' && (
+              <>
+                <SubscriptionFilters
+                  searchInputRef={searchInputRef}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  activeCategory={activeCategory}
+                  onCategoryChange={setActiveCategory}
+                  categories={allCategories}
+                  visibleCount={filteredSubscriptions.length}
+                />
+
+                {hasVisibleSubscriptions && (
+                  <ul className="space-y-2" role="list">
+                    {filteredSubscriptions.map((subscription) => (
+                      <SubscriptionRow
+                        key={subscription.id}
+                        subscription={subscription}
+                        usdRate={usdRate}
+                        categoryMetaMap={categoryMetaMap}
+                        onMarkAsPaid={handleMarkAsPaid}
+                        onEdit={handleOpenEditModal}
+                        onDelete={handleDelete}
+                      />
+                    ))}
+                  </ul>
+                )}
+
+                {!hasVisibleSubscriptions && subscriptions.length > 0 && (
+                  <div className="text-center py-12 px-4 bg-neutral-900/40 rounded-xl border border-dashed border-white/10">
+                    <div className="w-10 h-10 mx-auto rounded-lg bg-neutral-800/80 flex items-center justify-center text-neutral-400 mb-3">
+                      <SearchX className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <h3 className="text-xs font-semibold text-neutral-200">
+                      {resolveEmptyStateTitle(subscriptions.length)}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 mt-1 max-w-xs mx-auto">
+                      {resolveEmptyStateDescription(subscriptions.length)}
+                    </p>
+                    <div className="mt-4 flex items-center justify-center gap-3">
+                      {activeWorkspace !== 'ALL' && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveWorkspace('ALL')}
+                          className="min-h-[36px] text-xs text-emerald-400 hover:text-emerald-300 underline font-medium"
+                        >
+                          Ver todos os workspaces
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleOpenAddModal}
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-neutral-200 text-neutral-950 font-medium text-xs inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                        Nova Assinatura
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </section>
           </div>
@@ -659,6 +805,18 @@ export default function App() {
         </Suspense>
       )}
 
+      {isAuditModalOpen && (
+        <Suspense fallback={null}>
+          <SubscriptionAuditModal
+            isOpen={isAuditModalOpen}
+            subscriptions={workspaceSubscriptions}
+            usdRate={usdRate}
+            onUpdateStatus={handleUpdateSubscriptionStatus}
+            onClose={() => setIsAuditModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
       {emailRedirectStatus.kind !== 'none' && (
         <Suspense fallback={null}>
           <EmailConfirmedModal
@@ -705,4 +863,19 @@ function resolveEmptyStateDescription(totalCount) {
     return 'Comece adicionando sua primeira assinatura para acompanhar gastos e vencimentos.';
   }
   return 'Nenhum resultado corresponde aos filtros ou workspace selecionado.';
+}
+
+function resolveViewToggleClass(isSelected) {
+  if (isSelected) return 'bg-white text-neutral-950 shadow-sm';
+  return 'text-neutral-400 hover:text-white';
+}
+
+function resolveStatusToastMessage(nextStatus) {
+  if (nextStatus === 'paused') {
+    return 'Assinatura pausada! Economia somada no Raio-X.';
+  }
+  if (nextStatus === 'canceling') {
+    return 'Marcada para cancelar antes da próxima renovação.';
+  }
+  return 'Status da assinatura atualizado.';
 }

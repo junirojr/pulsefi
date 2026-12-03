@@ -66,6 +66,10 @@ describe('domain/subscriptions', () => {
         workspace: 'Pessoal',
         cardMeta: 'Mastercard •• 4242',
         dueDate: '2026-12-20',
+        status: 'active',
+        manageUrl: '',
+        notes: '',
+        priceHistory: [],
       });
     });
   });

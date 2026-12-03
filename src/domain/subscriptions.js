@@ -70,6 +70,9 @@ export function advanceBillingDate(dateString, billingCycle) {
   return toIsoDate(nextBillingDate);
 }
 
+const VALID_STATUSES = new Set(['active', 'trial', 'paused', 'canceling']);
+const ALLOWED_MANAGE_PROTOCOLS = new Set(['http:', 'https:']);
+
 export function normalizeSubscription(rawRecord) {
   const generatedId = `sub_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const rawDueDate = rawRecord.dueDate || rawRecord.nextBillingDate;
@@ -86,6 +89,10 @@ export function normalizeSubscription(rawRecord) {
       .trim()
       .slice(0, 50),
     dueDate: resolveSafeIsoDate(rawDueDate, 7),
+    status: resolveNormalizedStatus(rawRecord.status),
+    manageUrl: resolveSafeManageUrl(rawRecord.manageUrl),
+    notes: String(rawRecord.notes || '').trim().slice(0, 240),
+    priceHistory: normalizePriceHistory(rawRecord.priceHistory),
   };
 }
 
@@ -104,20 +111,33 @@ export function getMonthlyEquivalentBRL(subscription, usdRate) {
 export function calculateFinancialMetrics(subscriptions, usdRate, referenceDate = new Date()) {
   let monthlyTotal = 0;
   let usdCount = 0;
+  let activeCount = 0;
+  let pausedCount = 0;
+  let trialCount = 0;
+  const activeSubscriptions = [];
 
   for (const subscription of subscriptions) {
+    if (subscription.status === 'paused') {
+      pausedCount += 1;
+      continue;
+    }
+
+    activeSubscriptions.push(subscription);
+    activeCount += 1;
+    if (subscription.status === 'trial') trialCount += 1;
     if (subscription.currency === 'USD') usdCount += 1;
     monthlyTotal += getMonthlyEquivalentBRL(subscription, usdRate);
   }
 
-  const subscriptionCount = subscriptions.length;
-  const upcoming = buildUpcomingBillsList(subscriptions, usdRate, referenceDate);
+  const upcoming = buildUpcomingBillsList(activeSubscriptions, usdRate, referenceDate);
 
   return {
     monthlyTotal,
     annualTotal: monthlyTotal * 12,
-    average: computeAverageCost(monthlyTotal, subscriptionCount),
-    count: subscriptionCount,
+    average: computeAverageCost(monthlyTotal, activeCount),
+    count: activeCount,
+    pausedCount,
+    trialCount,
     usdCount,
     upcoming,
   };
@@ -129,10 +149,13 @@ export function calculateCategoryBreakdown(
   usdRate,
   categoryMetaMap = CATEGORY_META
 ) {
-  const hasNoPositiveSpend = monthlyTotal <= 0 || subscriptions.length === 0;
+  const activeSubscriptions = subscriptions.filter(
+    (subscription) => subscription.status !== 'paused'
+  );
+  const hasNoPositiveSpend = monthlyTotal <= 0 || activeSubscriptions.length === 0;
   if (hasNoPositiveSpend) return [];
 
-  const totalsByCategory = accumulateTotalsByCategory(subscriptions, usdRate);
+  const totalsByCategory = accumulateTotalsByCategory(activeSubscriptions, usdRate);
 
   return Object.entries(totalsByCategory)
     .sort(([, firstAmount], [, secondAmount]) => secondAmount - firstAmount)
@@ -164,6 +187,7 @@ export function calculateAnnualCashflowProjection(
   const projectedMonths = createEmptyCashflowMonths(startYear, startMonth);
 
   for (const subscription of subscriptions) {
+    if (subscription.status === 'paused') continue;
     allocateSubscriptionToCashflow(
       projectedMonths,
       subscription,
@@ -249,6 +273,35 @@ function resolveNormalizedCategory(categoryValue) {
 function resolveNormalizedWorkspace(workspaceValue) {
   if (workspaceValue === 'Trabalho') return 'Trabalho';
   return 'Pessoal';
+}
+
+function resolveNormalizedStatus(statusValue) {
+  if (VALID_STATUSES.has(statusValue)) return statusValue;
+  return 'active';
+}
+
+function resolveSafeManageUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim().slice(0, 300);
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (!ALLOWED_MANAGE_PROTOCOLS.has(parsed.protocol)) return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+function normalizePriceHistory(rawHistory) {
+  if (!Array.isArray(rawHistory)) return [];
+  return rawHistory
+    .filter((entry) => entry && Number.isFinite(Number(entry.price)) && Number(entry.price) > 0)
+    .slice(-24)
+    .map((entry) => ({
+      date: resolveSafeIsoDate(entry.date, 0),
+      price: sanitizeSubscriptionPrice(entry.price),
+      currency: resolveNormalizedCurrency(entry.currency),
+    }));
 }
 
 function computeAverageCost(monthlyTotal, count) {
