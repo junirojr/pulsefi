@@ -64,6 +64,7 @@ export function LedgerPanel({
   onOpenRulesModal,
   onOpenReportModal,
   onAcceptRecurringSuggestion,
+  onDismissRecurringSuggestion,
   onAddTransaction,
   onOpenImportModal,
   onEditTransaction,
@@ -265,9 +266,9 @@ export function LedgerPanel({
                 {recurringSuggestions.slice(0, 4).map((suggestion) => (
                   <li
                     key={suggestion.id}
-                    className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-neutral-950/70 border border-white/[0.06]"
+                    className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-2.5 rounded-lg bg-neutral-950/70 border border-white/[0.06]"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="text-xs font-medium text-white truncate">
                         {suggestion.description}
                       </p>
@@ -277,13 +278,24 @@ export function LedgerPanel({
                         {suggestion.suggestedCategory}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onAcceptRecurringSuggestion(suggestion)}
-                      className="min-h-[32px] px-3 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-neutral-950 font-semibold text-[11px] transition-colors shrink-0"
-                    >
-                      {resolveRecurringActionLabel(suggestion.type)}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {typeof onDismissRecurringSuggestion === 'function' && (
+                        <button
+                          type="button"
+                          onClick={() => onDismissRecurringSuggestion(suggestion)}
+                          className="min-h-[32px] px-2.5 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-white/10 text-neutral-300 hover:text-white font-medium text-[11px] transition-colors"
+                        >
+                          Recusar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onAcceptRecurringSuggestion(suggestion)}
+                        className="min-h-[32px] px-3 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-neutral-950 font-semibold text-[11px] transition-colors"
+                      >
+                        {resolveRecurringActionLabel(suggestion.type)}
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>

@@ -33,7 +33,7 @@ import {
   calculatePersonalInflation,
   findTopBudgetVillain,
 } from './domain/insights';
-import { DEFAULT_PAYMENT_METHOD } from './domain/constants';
+import { DEFAULT_PAYMENT_METHOD, STORAGE_KEYS } from './domain/constants';
 import {
   calculateMonthlyLedgerMetrics,
   calculatePlannedVsActualByCategory,
@@ -47,6 +47,11 @@ import {
   parseBackupJsonFile,
 } from './services/transferService';
 import { exportMonthlyReportToCsv } from './services/monthlyReportService';
+import {
+  readStorageJSON,
+  removeStorageKey,
+  writeStorageJSON,
+} from './services/storageService';
 import { inspectAuthRedirectStatus } from './services/cloudSyncService';
 import { useSubscriptions } from './hooks/useSubscriptions';
 import { useCustomCategories } from './hooks/useCustomCategories';
@@ -212,6 +217,8 @@ export default function App() {
     clearDebtsRef.current();
     clearGoalsRef.current();
     clearRulesRef.current();
+    setDismissedRecurrenceIds([]);
+    removeStorageKey(STORAGE_KEYS.DISMISSED_RECURRENCES);
     resetRate();
     clearBudget();
     alerts.resetAlertPrefs();
@@ -278,6 +285,11 @@ export default function App() {
   const [isStatementImportOpen, setIsStatementImportOpen] = useState(false);
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [dismissedRecurrenceIds, setDismissedRecurrenceIds] = useState(() => {
+    const stored = readStorageJSON(STORAGE_KEYS.DISMISSED_RECURRENCES, []);
+    if (Array.isArray(stored)) return stored;
+    return [];
+  });
   const [goalModalState, setGoalModalState] = useState({
     isOpen: false,
     editingGoal: null,
@@ -431,12 +443,14 @@ export default function App() {
         transactions: ledger.transactions,
         payableBills: cashflow.payableBills,
         expectedIncomes: cashflow.expectedIncomes,
+        dismissedIds: dismissedRecurrenceIds,
         selectedMonth: cashflow.selectedMonth,
       }),
     [
       ledger.transactions,
       cashflow.payableBills,
       cashflow.expectedIncomes,
+      dismissedRecurrenceIds,
       cashflow.selectedMonth,
     ]
   );
@@ -725,6 +739,15 @@ export default function App() {
       status: 'pending',
     });
     showToast(`Conta fixa "${suggestion.description}" criada!`);
+  };
+
+  const handleDismissRecurringSuggestion = (suggestion) => {
+    if (!suggestion?.id) return;
+    if (dismissedRecurrenceIds.includes(suggestion.id)) return;
+    const nextIds = [...dismissedRecurrenceIds, suggestion.id];
+    setDismissedRecurrenceIds(nextIds);
+    writeStorageJSON(STORAGE_KEYS.DISMISSED_RECURRENCES, nextIds);
+    showToast('Sugestão de recorrência recusada.', 'info');
   };
 
   const handleOpenAddGoal = () => {
@@ -1220,6 +1243,7 @@ export default function App() {
                   onOpenRulesModal={() => setIsRulesModalOpen(true)}
                   onOpenReportModal={() => setIsReportModalOpen(true)}
                   onAcceptRecurringSuggestion={handleAcceptRecurringSuggestion}
+                  onDismissRecurringSuggestion={handleDismissRecurringSuggestion}
                   onAddTransaction={handleOpenAddTransaction}
                   onOpenImportModal={() => setIsStatementImportOpen(true)}
                   onEditTransaction={handleOpenEditTransaction}
