@@ -40,6 +40,7 @@ import {
 } from './domain/ledger';
 import { buildMonthlyReportSnapshot } from './domain/monthlyReport';
 import { detectRecurringSuggestions } from './domain/recurrenceDetection';
+import { analyzeStatementIntelligence } from './domain/statementIntelligence';
 import { formatCurrency, formatRateBR, formatShortDate } from './domain/formatters';
 import {
   exportBackupToJson,
@@ -455,6 +456,22 @@ export default function App() {
     ]
   );
 
+  const statementIntelligence = useMemo(
+    () =>
+      analyzeStatementIntelligence({
+        transactions: ledger.transactions,
+        subscriptions,
+        dismissedIds: dismissedRecurrenceIds,
+        selectedMonth: cashflow.selectedMonth,
+      }),
+    [
+      ledger.transactions,
+      subscriptions,
+      dismissedRecurrenceIds,
+      cashflow.selectedMonth,
+    ]
+  );
+
   const monthlyReportSnapshot = useMemo(() => {
     if (!isReportModalOpen) return null;
     const ledgerMetrics = calculateMonthlyLedgerMetrics(
@@ -747,7 +764,31 @@ export default function App() {
     const nextIds = [...dismissedRecurrenceIds, suggestion.id];
     setDismissedRecurrenceIds(nextIds);
     writeStorageJSON(STORAGE_KEYS.DISMISSED_RECURRENCES, nextIds);
-    showToast('Sugestão de recorrência recusada.', 'info');
+    showToast('Sugestão recusada.', 'info');
+  };
+
+  const handleAcceptDetectedSubscription = (detected) => {
+    saveSubscription({
+      name: detected.name,
+      price: detected.amount,
+      currency: 'BRL',
+      cycle: 'monthly',
+      category: detected.category,
+      workspace: 'Pessoal',
+      status: 'active',
+      cardMeta: detected.accountName || DEFAULT_PAYMENT_METHOD,
+      dueDate: detected.dueDate,
+      manageUrl: detected.manageUrl || '',
+      notes: 'Reconhecida automaticamente no Extrato',
+    });
+    showToast(`Assinatura "${detected.name}" adicionada!`);
+  };
+
+  const handleStandardizeLedgerNames = (renameSuggestions) => {
+    const updatedCount = ledger.standardizeTransactionsBatch(renameSuggestions);
+    if (updatedCount > 0) {
+      showToast(`${updatedCount} lançamento(s) padronizado(s) no Extrato!`);
+    }
   };
 
   const handleOpenAddGoal = () => {
@@ -1238,12 +1279,17 @@ export default function App() {
                   usdRate={usdRate}
                   categorizationRulesCount={categorizationRules.rules.length}
                   recurringSuggestions={recurringSuggestions}
+                  detectedSubscriptions={statementIntelligence.detectedSubscriptions}
+                  renameSuggestions={statementIntelligence.renameSuggestions}
                   onStepMonth={cashflow.stepMonth}
                   onSelectMonth={cashflow.setSelectedMonth}
                   onOpenRulesModal={() => setIsRulesModalOpen(true)}
                   onOpenReportModal={() => setIsReportModalOpen(true)}
                   onAcceptRecurringSuggestion={handleAcceptRecurringSuggestion}
                   onDismissRecurringSuggestion={handleDismissRecurringSuggestion}
+                  onAcceptDetectedSubscription={handleAcceptDetectedSubscription}
+                  onDismissDetectedSubscription={handleDismissRecurringSuggestion}
+                  onStandardizeNames={handleStandardizeLedgerNames}
                   onAddTransaction={handleOpenAddTransaction}
                   onOpenImportModal={() => setIsStatementImportOpen(true)}
                   onEditTransaction={handleOpenEditTransaction}

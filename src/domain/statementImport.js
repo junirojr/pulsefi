@@ -1,5 +1,6 @@
 import { isValidIsoDate, toIsoDate } from './subscriptions';
 import { applyCategorizationRules } from './categorizationRules';
+import { enrichStatementDescription } from './statementIntelligence';
 
 const DATE_COLUMN_ALIASES = [
   'data',
@@ -239,6 +240,7 @@ export function buildImportPreviewRows({
   mapping,
   existingTransactions = [],
   categorizationRules = [],
+  cleanDescriptions = false,
   defaultAccountName = 'Conta Principal',
   maxRows = 500,
 }) {
@@ -263,6 +265,7 @@ export function buildImportPreviewRows({
       rowIndex,
       mapping,
       categorizationRules,
+      cleanDescriptions,
       defaultAccountName,
       withinFileCounts,
       existingHashes,
@@ -299,21 +302,22 @@ function parseSingleStatementRow({
   rowIndex,
   mapping,
   categorizationRules,
+  cleanDescriptions,
   defaultAccountName,
   withinFileCounts,
   existingHashes,
 }) {
   const occurredDate = parseFlexibleDate(rawRow[mapping.dateIndex]);
-  const description = String(rawRow[mapping.descriptionIndex] ?? '')
+  const rawDescription = String(rawRow[mapping.descriptionIndex] ?? '')
     .trim()
     .slice(0, 120);
   const signedAmount = parseFlexibleAmount(rawRow[mapping.amountIndex]);
 
-  if (!occurredDate || !description || signedAmount === null) {
+  if (!occurredDate || !rawDescription || signedAmount === null) {
     return {
       rowNumber: rowIndex + 1,
       status: 'invalid',
-      reason: resolveInvalidReason(occurredDate, description, signedAmount),
+      reason: resolveInvalidReason(occurredDate, rawDescription, signedAmount),
       transactionDraft: null,
     };
   }
@@ -329,22 +333,23 @@ function parseSingleStatementRow({
     0,
     60
   );
-  const category = resolveImportedCategory(
+  const { description, category } = resolveDescriptionAndCategory({
+    rawDescription,
     rawCategory,
-    description,
-    categorizationRules
-  );
+    categorizationRules,
+    cleanDescriptions,
+  });
   const accountName =
     resolveOptionalCell(rawRow, mapping.accountIndex).slice(0, 80) ||
     defaultAccountName;
 
-  const baseKey = `${occurredDate}|${type}|${amount.toFixed(2)}|${description.toLowerCase()}`;
+  const baseKey = `${occurredDate}|${type}|${amount.toFixed(2)}|${rawDescription.toLowerCase()}`;
   const occurrenceIndex = withinFileCounts.get(baseKey) || 0;
   withinFileCounts.set(baseKey, occurrenceIndex + 1);
 
   const importHash = computeImportHash({
     occurredDate,
-    description,
+    description: rawDescription,
     amount,
     type,
     occurrenceIndex,
@@ -527,6 +532,28 @@ function resolveImportedCategory(rawCategory, description, categorizationRules) 
     categorizationRules,
     rawCategory || 'Outros'
   );
+}
+
+function resolveDescriptionAndCategory({
+  rawDescription,
+  rawCategory,
+  categorizationRules,
+  cleanDescriptions,
+}) {
+  const ruleCategory = resolveImportedCategory(
+    rawCategory,
+    rawDescription,
+    categorizationRules
+  );
+  if (!cleanDescriptions) {
+    return { description: rawDescription, category: ruleCategory };
+  }
+
+  const enriched = enrichStatementDescription(rawDescription, ruleCategory);
+  return {
+    description: enriched.cleanDescription || rawDescription,
+    category: enriched.suggestedCategory || ruleCategory,
+  };
 }
 
 function resolveInvalidReason(occurredDate, description, signedAmount) {

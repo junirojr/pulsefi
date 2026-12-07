@@ -315,6 +315,52 @@ export function useLedger({ session, cloudConfig }) {
     [transactions, session, cloudConfig]
   );
 
+  const standardizeTransactionsBatch = useCallback(
+    (renameSuggestions) => {
+      if (!Array.isArray(renameSuggestions) || renameSuggestions.length === 0) {
+        return 0;
+      }
+
+      const patchById = new Map();
+      for (const entry of renameSuggestions) {
+        if (entry?.id && entry?.cleanDescription) {
+          patchById.set(entry.id, entry);
+        }
+      }
+      if (patchById.size === 0) return 0;
+
+      const changedItems = [];
+      const nextList = transactions.map((item) => {
+        const patch = patchById.get(item.id);
+        if (!patch) return item;
+        const nextDescription = patch.cleanDescription || item.description;
+        const nextCategory = patch.suggestedCategory || item.category;
+        if (
+          nextDescription === item.description &&
+          nextCategory === item.category
+        ) {
+          return item;
+        }
+        const updatedItem = normalizeTransaction({
+          ...item,
+          description: nextDescription,
+          category: nextCategory,
+        });
+        changedItems.push(updatedItem);
+        return updatedItem;
+      });
+
+      if (changedItems.length === 0) return 0;
+
+      setTransactions(nextList);
+      upsertRemoteTransactionsBatch(changedItems, session, cloudConfig).catch(
+        () => {}
+      );
+      return changedItems.length;
+    },
+    [transactions, session, cloudConfig]
+  );
+
   const clearLedgerState = useCallback(() => {
     setTransactions([]);
     hydratedUidRef.current = null;
@@ -327,6 +373,7 @@ export function useLedger({ session, cloudConfig }) {
     deleteTransaction,
     importTransactionsBatch,
     recategorizeTransactionsBatch,
+    standardizeTransactionsBatch,
     syncSettledBillTransaction,
     syncSettledIncomeTransaction,
     syncSettledInstallmentTransaction,
