@@ -110,6 +110,22 @@ export function MonthlyReportModal({
                 value={formatCurrency(snapshot.ledger.totalExpense)}
               />
             </div>
+            {snapshot.investments && snapshot.investments.totalCurrentValue > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
+                <SummaryCell
+                  label="Patrimônio Investido"
+                  value={formatCurrency(snapshot.investments.totalCurrentValue)}
+                />
+                <SummaryCell
+                  label="Total Aportado"
+                  value={formatCurrency(snapshot.investments.totalInvested)}
+                />
+                <SummaryCell
+                  label="Rentabilidade"
+                  value={formatCurrency(snapshot.investments.totalReturnAmount)}
+                />
+              </div>
+            )}
           </section>
 
           {/* Planned vs Actual */}

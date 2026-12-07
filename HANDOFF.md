@@ -69,7 +69,10 @@ A **Onda 5 está concluída, testada (`60/60` Vitest + E2E completo Core + Ondas
   - Regras automáticas (`src/domain/categorizationRules.js`, `src/services/categorizationRulesService.js`, `src/hooks/useCategorizationRules.js`, `CategorizationRulesModal.jsx`) aplicadas na importação de planilhas (`StatementImportModal.jsx`) e em lote nas transações em `Outros` no Extrato (`recategorizeTransactionsBatch` em `useLedger.js`).
   - Relatório mensal exportável (`src/domain/monthlyReport.js`, `src/services/monthlyReportService.js`, `MonthlyReportModal.jsx`, `@media print` em `src/index.css`) com exportação CSV protegida contra CSV Injection e impressão/PDF client-side.
   - Recorrência inteligente (`src/domain/recurrenceDetection.js`) detectando lançamentos mensais repetidos no Extrato com ação de 1 clique para criar conta fixa ou receita recorrente sem duplicação, e 8 testes em `src/domain/__tests__/wave5.test.js`.
-  - **Importação expandida (`.csv`, `.xlsx`, `.ofx`, `.pdf`):** parser OFX (SGML/XML) puro + extração client-side de extratos PDF (`pdfjs-dist` lazy-loaded com worker local em `worker-src 'self'`), deduplicação por `import_hash` e `64/64` testes Vitest.
+  - **Importação expandida (`.csv`, `.xlsx`, `.ofx`, `.pdf`):** parser OFX (SGML/XML) puro + extração client-side de extratos PDF (`pdfjs-dist` lazy-loaded com worker local em `worker-src 'self'`), deduplicação por `import_hash` e Análise Inteligente de Extrato (`src/domain/statementIntelligence.js`).
+- **Onda 6 — Aba Investimentos (Fases 6A + 6B):**
+  - Tabelas `public.investments` e `public.investment_movements` com RLS estrito e exclusão em `public.delete_own_account()` (`supabase/schema.sql`).
+  - Carteira multi-classe (Renda Fixa, Ações, FIIs, Cripto, Exterior, Previdência, Outros), movimentações (Aporte / Resgate / Provento), KPIs, Donut de alocação, Metas de alocação & Rebalanceamento (`src/domain/investments.js`), cotações online via CoinGecko + Brapi (`src/services/marketQuotesService.js`, CSP atualizada em `vite.config.js`), integração no Relatório Mensal e `70/70` testes Vitest + E2E completo.
 
 ---
 

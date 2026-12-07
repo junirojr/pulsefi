@@ -21,6 +21,8 @@ function buildProductionCsp(env) {
     'https://securetoken.googleapis.com',
     'https://firestore.googleapis.com',
     'https://api.emailjs.com',
+    'https://api.coingecko.com',
+    'https://brapi.dev',
   ];
 
   return [
