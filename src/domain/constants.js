@@ -88,6 +88,7 @@ export const LEDGER_CATEGORIES = [
   { id: 'Streaming', label: 'Streaming' },
   { id: 'Software & Nuvem', label: 'Software & Nuvem' },
   { id: 'Cartão de Crédito', label: 'Cartão de Crédito' },
+  { id: 'Investimentos', label: 'Investimentos' },
   { id: 'Renda', label: 'Renda' },
   { id: 'Outros', label: 'Outros' },
 ];
