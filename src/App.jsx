@@ -615,6 +615,10 @@ export default function App() {
     const importedCount = ledger.importTransactionsBatch(drafts);
     setIsStatementImportOpen(false);
     if (importedCount > 0) {
+      const targetMonth = resolveImportedTargetMonth(drafts, cashflow.selectedMonth);
+      if (targetMonth && targetMonth !== cashflow.selectedMonth) {
+        cashflow.setSelectedMonth(targetMonth);
+      }
       showToast(`${importedCount} transação(ões) importada(s) para o Extrato!`);
       return;
     }
@@ -1106,6 +1110,8 @@ export default function App() {
                   subscriptions={workspaceSubscriptions}
                   payableBills={cashflow.payableBills}
                   usdRate={usdRate}
+                  onStepMonth={cashflow.stepMonth}
+                  onSelectMonth={cashflow.setSelectedMonth}
                   onAddTransaction={handleOpenAddTransaction}
                   onOpenImportModal={() => setIsStatementImportOpen(true)}
                   onEditTransaction={handleOpenEditTransaction}
@@ -1519,4 +1525,23 @@ function resolveDebtEntrySavedToast(entryType) {
     return 'Pagamento registrado e lançado no Extrato!';
   }
   return 'Cobrança adicionada à dívida informal.';
+}
+
+function resolveImportedTargetMonth(drafts, currentMonth) {
+  if (!Array.isArray(drafts) || drafts.length === 0) return currentMonth;
+
+  const hasCurrentMonth = drafts.some(
+    (draft) => String(draft?.occurredDate || '').slice(0, 7) === currentMonth
+  );
+  if (hasCurrentMonth) return currentMonth;
+
+  let latestMonth = null;
+  for (const draft of drafts) {
+    const monthKey = String(draft?.occurredDate || '').slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(monthKey)) continue;
+    if (!latestMonth || monthKey > latestMonth) {
+      latestMonth = monthKey;
+    }
+  }
+  return latestMonth || currentMonth;
 }

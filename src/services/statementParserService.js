@@ -34,11 +34,12 @@ export async function parseStatementSpreadsheetFile(selectedFile) {
 
 async function parseXlsxSpreadsheet(selectedFile) {
   const readXlsxModule = await import('read-excel-file/browser');
-  const readXlsxFile = readXlsxModule.default || readXlsxModule;
-  const matrix = await readXlsxFile(selectedFile);
-  const nonEmptyRows = matrix.filter(
-    (row) => Array.isArray(row) && row.some((cell) => cell !== null && cell !== '')
-  );
+  const matrix = await extractFirstSheetMatrix(readXlsxModule, selectedFile);
+  const nonEmptyRows = matrix
+    .filter(
+      (row) => Array.isArray(row) && row.some((cell) => cell !== null && cell !== '')
+    )
+    .map((row) => row.map(normalizeXlsxCell));
 
   if (nonEmptyRows.length < 2) {
     throw new Error('A planilha .xlsx precisa ter cabeçalho e ao menos 1 linha.');
@@ -54,6 +55,32 @@ async function parseXlsxSpreadsheet(selectedFile) {
     headers,
     rows: nonEmptyRows.slice(1),
   };
+}
+
+async function extractFirstSheetMatrix(readXlsxModule, selectedFile) {
+  if (typeof readXlsxModule.readSheet === 'function') {
+    return readXlsxModule.readSheet(selectedFile);
+  }
+
+  const readXlsxFile = readXlsxModule.default || readXlsxModule;
+  const result = await readXlsxFile(selectedFile);
+  if (!Array.isArray(result) || result.length === 0) {
+    return [];
+  }
+  if (Array.isArray(result[0])) {
+    return result;
+  }
+  if (Array.isArray(result[0]?.data)) {
+    return result[0].data;
+  }
+  return [];
+}
+
+function normalizeXlsxCell(cell) {
+  if (cell instanceof Date && !isNaN(cell.getTime())) {
+    return cell.toISOString().slice(0, 10);
+  }
+  return cell;
 }
 
 function readFileAsTextWithFallback(file) {

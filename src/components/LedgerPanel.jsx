@@ -10,6 +10,8 @@ import {
   Link2,
   BarChart2,
   Upload,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   calculateMonthlyLedgerMetrics,
@@ -52,6 +54,8 @@ export function LedgerPanel({
   subscriptions,
   payableBills,
   usdRate,
+  onStepMonth,
+  onSelectMonth,
   onAddTransaction,
   onOpenImportModal,
   onEditTransaction,
@@ -97,6 +101,27 @@ export function LedgerPanel({
     [metrics.byAccount]
   );
 
+  const latestOtherMonth = useMemo(() => {
+    if (metrics.count > 0 || !Array.isArray(transactions) || transactions.length === 0) {
+      return null;
+    }
+    let latest = null;
+    for (const tx of transactions) {
+      const monthKey = String(tx?.occurredDate || '').slice(0, 7);
+      if (!monthKey || monthKey === selectedMonth) continue;
+      if (!latest || monthKey > latest) {
+        latest = monthKey;
+      }
+    }
+    return latest;
+  }, [metrics.count, transactions, selectedMonth]);
+
+  const latestOtherMonthLabel = useMemo(() => {
+    if (!latestOtherMonth) return '';
+    const [otherYear, otherMonthNumber] = parseMonthKey(latestOtherMonth);
+    return `${MONTH_NAMES[otherMonthNumber - 1]} ${otherYear}`;
+  }, [latestOtherMonth]);
+
   return (
     <div className="space-y-4">
       {/* Realized Summary + Primary CTA */}
@@ -105,16 +130,41 @@ export function LedgerPanel({
         className="bg-neutral-900/70 border border-white/[0.08] rounded-xl p-4 sm:p-5 subtle-ring space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.06]">
-          <div>
-            <h3
-              id="ledger-summary-heading"
-              className="text-xs font-semibold text-white"
-            >
-              Extrato Realizado — {monthLabel}
-            </h3>
-            <p className="text-[11px] text-neutral-400 mt-0.5">
-              Movimentações reais registradas + contas/receitas já quitadas no mês
-            </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <h3
+                id="ledger-summary-heading"
+                className="text-xs font-semibold text-white"
+              >
+                Extrato Realizado — {monthLabel}
+              </h3>
+              <p className="text-[11px] text-neutral-400 mt-0.5">
+                Movimentações reais registradas + contas/receitas já quitadas no mês
+              </p>
+            </div>
+            {typeof onStepMonth === 'function' && (
+              <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-lg border border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => onStepMonth(-1)}
+                  aria-label="Mês anterior no extrato"
+                  className="min-h-[30px] min-w-[30px] rounded-md text-neutral-400 hover:text-white hover:bg-neutral-800 flex items-center justify-center transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <span className="px-2 text-xs font-semibold text-white min-w-[112px] text-center">
+                  {monthLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onStepMonth(1)}
+                  aria-label="Próximo mês no extrato"
+                  className="min-h-[30px] min-w-[30px] rounded-md text-neutral-400 hover:text-white hover:bg-neutral-800 flex items-center justify-center transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -312,13 +362,22 @@ export function LedgerPanel({
         </div>
 
         {filteredTransactions.length === 0 && (
-          <div className="py-8 text-center space-y-2">
+          <div className="py-8 text-center space-y-2.5">
             <p className="text-xs font-medium text-neutral-300">
               {resolveEmptyLedgerTitle(metrics.count)}
             </p>
             <p className="text-[11px] text-neutral-500 max-w-sm mx-auto">
               {resolveEmptyLedgerDescription(metrics.count)}
             </p>
+            {latestOtherMonth && typeof onSelectMonth === 'function' && (
+              <button
+                type="button"
+                onClick={() => onSelectMonth(latestOtherMonth)}
+                className="mt-1 min-h-[34px] px-3 py-1.5 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-white/10 text-emerald-400 hover:text-emerald-300 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+              >
+                Ir para {latestOtherMonthLabel}
+              </button>
+            )}
           </div>
         )}
 
