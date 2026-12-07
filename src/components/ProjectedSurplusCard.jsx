@@ -74,6 +74,27 @@ export function ProjectedSurplusCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-lg border border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => onStepMonth(-1)}
+              aria-label="Mês anterior"
+              className="min-h-[30px] min-w-[30px] rounded-md text-neutral-400 hover:text-white hover:bg-neutral-800 flex items-center justify-center transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <span className="px-2 text-xs font-semibold text-white min-w-[112px] text-center">
+              {monthLabel}
+            </span>
+            <button
+              type="button"
+              onClick={() => onStepMonth(1)}
+              aria-label="Próximo mês"
+              className="min-h-[30px] min-w-[30px] rounded-md text-neutral-400 hover:text-white hover:bg-neutral-800 flex items-center justify-center transition-colors"
+            >
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
           <button
             type="button"
             onClick={onOpenAddIncome}

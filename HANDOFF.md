@@ -66,7 +66,7 @@ A **Onda 4 está concluída, testada (`52/52` Vitest + `5/5` E2E local no previe
 
 > **Nota de banco Supabase (Onda 4):** bloco da Onda 4 de `supabase/schema.sql` já aplicado em produção (`import_hash` em `transactions`, `public.savings_goals` e `public.delete_own_account()` atualizada). Ondas 1–4 estão todas aplicadas no banco.
 
-> **Pendência de QA:** o fluxo `.xlsx` ainda não foi exercitado no navegador (E2E cobriu apenas `.csv`). Testar com uma planilha sintética ou real (nunca versionar extratos reais no repositório).
+> **QA `.xlsx` concluído:** parser `.xlsx` corrigido para `read-excel-file` v9 (`readSheet` + normalização UTC de datas), navegação mensal adicionada ao estado vazio da `Sobra Prevista` e ao `Extrato`, com troca automática para o mês importado. Validado no preview local com conta Supabase autenticada.
 
 ---
 
