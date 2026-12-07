@@ -19,6 +19,7 @@ export const STORAGE_KEYS = {
   DEBT_INSTALLMENTS: 'pulsefi_debt_installments_v1',
   DEBT_ENTRIES: 'pulsefi_debt_entries_v1',
   SAVINGS_GOALS: 'pulsefi_savings_goals_v1',
+  CATEGORIZATION_RULES: 'pulsefi_categorization_rules_v1',
   USD_RATE: 'pulsefi_usd_rate_v1',
   MONTHLY_BUDGET: 'pulsefi_monthly_budget_v1',
   AUTH_SESSION: 'pulsefi_auth_session_v1',

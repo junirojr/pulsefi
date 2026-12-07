@@ -58,3 +58,30 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #monthly-report-printable,
+  #monthly-report-printable * {
+    visibility: visible;
+  }
+
+  #monthly-report-printable {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: #ffffff !important;
+    color: #111827 !important;
+    padding: 16px;
+  }
+
+  #monthly-report-printable * {
+    color: #111827 !important;
+    background-color: transparent !important;
+    border-color: #d1d5db !important;
+  }
+}
