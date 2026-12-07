@@ -31,6 +31,13 @@ describe('Smart Statement Intelligence', () => {
     expect(
       cleanBankDescription('Pix recebido: "Cp :10573521-MARIA DA SILVA"')
     ).toBe('Pix Recebido — Maria da Silva');
+
+    // Idempotency: running cleanup again or repairing repeated em-dashes produces identical output
+    const cleanedOnce = cleanBankDescription(
+      'Pix Recebido — — — — — — — Exemplo Ltda'
+    );
+    expect(cleanedOnce).toBe('Pix Recebido — Exemplo Ltda');
+    expect(cleanBankDescription(cleanedOnce)).toBe(cleanedOnce);
   });
 
   it('recognizes known subscriptions and merchants from noisy descriptors', () => {
