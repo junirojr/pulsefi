@@ -137,14 +137,19 @@ export function BillingCalendarCard({
             >
               Calendário Unificado — {MONTH_NAMES[viewMonthIndex]} {viewYear}
             </h3>
-            <p className="text-[11px] text-neutral-500 font-mono">
-              Entradas:{' '}
-              <span className="text-emerald-400">
-                +{formatCurrency(monthTotals.income)}
-              </span>{' '}
-              • Saídas:{' '}
-              <span className="text-neutral-200">
-                -{formatCurrency(monthTotals.expense)}
+            <p className="text-[11px] text-neutral-500 font-mono flex flex-wrap items-center gap-x-1.5">
+              <span className="whitespace-nowrap">
+                Entradas:{' '}
+                <span className="text-emerald-400">
+                  +{formatCurrency(monthTotals.income)}
+                </span>
+              </span>
+              <span aria-hidden="true">•</span>
+              <span className="whitespace-nowrap">
+                Saídas:{' '}
+                <span className="text-neutral-200">
+                  -{formatCurrency(monthTotals.expense)}
+                </span>
               </span>
             </p>
           </div>
@@ -243,13 +248,27 @@ export function BillingCalendarCard({
 
               {hasEvents && (
                 <div className="w-full overflow-hidden space-y-0.5">
+                  <div className="flex items-center gap-1 sm:hidden pt-0.5">
+                    {dayEntry.incomeTotalBrl > 0 && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-sky-400"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {dayEntry.expenseTotalBrl > 0 && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-emerald-400"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
                   {dayEntry.incomeTotalBrl > 0 && (
-                    <p className="text-[10px] font-mono font-semibold text-sky-300 whitespace-nowrap truncate">
+                    <p className="hidden sm:block text-[10px] font-mono font-semibold text-sky-300 whitespace-nowrap truncate">
                       +{formatCompactCalendarAmount(dayEntry.incomeTotalBrl)}
                     </p>
                   )}
                   {dayEntry.expenseTotalBrl > 0 && (
-                    <p className="text-[10px] font-mono font-semibold text-emerald-300 whitespace-nowrap truncate">
+                    <p className="hidden sm:block text-[10px] font-mono font-semibold text-emerald-300 whitespace-nowrap truncate">
                       -{formatCompactCalendarAmount(dayEntry.expenseTotalBrl)}
                     </p>
                   )}

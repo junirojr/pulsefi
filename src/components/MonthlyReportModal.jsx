@@ -123,39 +123,65 @@ export function MonthlyReportModal({
               </p>
             )}
             {snapshot.categories.length > 0 && (
-              <div className="overflow-x-auto border border-white/[0.08] rounded-xl">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
-                      <th className="py-2 px-3 whitespace-nowrap">Categoria</th>
-                      <th className="py-2 px-3 text-right whitespace-nowrap">Previsto</th>
-                      <th className="py-2 px-3 text-right whitespace-nowrap">Realizado</th>
-                      <th className="py-2 px-3 text-right whitespace-nowrap">Diferença</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {snapshot.categories.map((cat) => (
-                      <tr
-                        key={cat.category}
-                        className="border-b border-white/[0.04] last:border-b-0"
-                      >
-                        <td className="py-2 px-3 font-medium text-white">
-                          {cat.category}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {formatCurrency(cat.planned)}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {formatCurrency(cat.actual)}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {formatCurrency(cat.variance)}
-                        </td>
+              <>
+                <ul className="space-y-2 sm:hidden print:hidden" role="list">
+                  {snapshot.categories.map((cat) => (
+                    <li
+                      key={cat.category}
+                      className="p-3 rounded-xl bg-neutral-950/70 border border-white/[0.06] space-y-1"
+                    >
+                      <p className="font-medium text-white truncate">{cat.category}</p>
+                      <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                        <div>
+                          <span className="block text-[10px] text-neutral-400 font-sans">Previsto</span>
+                          <span>{formatCurrency(cat.planned)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-neutral-400 font-sans">Realizado</span>
+                          <span>{formatCurrency(cat.actual)}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="block text-[10px] text-neutral-400 font-sans">Diferença</span>
+                          <span>{formatCurrency(cat.variance)}</span>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <div className="hidden sm:block print:block overflow-x-auto border border-white/[0.08] rounded-xl">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
+                        <th className="py-2 px-3 whitespace-nowrap">Categoria</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Previsto</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Realizado</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Diferença</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {snapshot.categories.map((cat) => (
+                        <tr
+                          key={cat.category}
+                          className="border-b border-white/[0.04] last:border-b-0"
+                        >
+                          <td className="py-2 px-3 font-medium text-white">
+                            {cat.category}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {formatCurrency(cat.planned)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {formatCurrency(cat.actual)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {formatCurrency(cat.variance)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
 
@@ -170,39 +196,65 @@ export function MonthlyReportModal({
               </p>
             )}
             {snapshot.debts.length > 0 && (
-              <div className="overflow-x-auto border border-white/[0.08] rounded-xl">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
-                      <th className="py-2 px-3 whitespace-nowrap">Pessoa</th>
-                      <th className="py-2 px-3 text-right whitespace-nowrap">Eu devo</th>
-                      <th className="py-2 px-3 text-right whitespace-nowrap">Me devem</th>
-                      <th className="py-2 px-3 text-right whitespace-nowrap">Saldo Líquido</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {snapshot.debts.map((debt) => (
-                      <tr
-                        key={debt.id || debt.name}
-                        className="border-b border-white/[0.04] last:border-b-0"
-                      >
-                        <td className="py-2 px-3 font-medium text-white">
-                          {debt.name}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {formatCurrency(debt.totalOwe)}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {formatCurrency(debt.totalOwed)}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {formatCurrency(debt.netBalance)}
-                        </td>
+              <>
+                <ul className="space-y-2 sm:hidden print:hidden" role="list">
+                  {snapshot.debts.map((debt) => (
+                    <li
+                      key={debt.id || debt.name}
+                      className="p-3 rounded-xl bg-neutral-950/70 border border-white/[0.06] space-y-1"
+                    >
+                      <p className="font-medium text-white truncate">{debt.name}</p>
+                      <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                        <div>
+                          <span className="block text-[10px] text-neutral-400 font-sans">Eu devo</span>
+                          <span>{formatCurrency(debt.totalOwe)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-neutral-400 font-sans">Me devem</span>
+                          <span>{formatCurrency(debt.totalOwed)}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="block text-[10px] text-neutral-400 font-sans">Líquido</span>
+                          <span>{formatCurrency(debt.netBalance)}</span>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <div className="hidden sm:block print:block overflow-x-auto border border-white/[0.08] rounded-xl">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
+                        <th className="py-2 px-3 whitespace-nowrap">Pessoa</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Eu devo</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Me devem</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Saldo Líquido</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {snapshot.debts.map((debt) => (
+                        <tr
+                          key={debt.id || debt.name}
+                          className="border-b border-white/[0.04] last:border-b-0"
+                        >
+                          <td className="py-2 px-3 font-medium text-white">
+                            {debt.name}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {formatCurrency(debt.totalOwe)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {formatCurrency(debt.totalOwed)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {formatCurrency(debt.netBalance)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
 
@@ -216,41 +268,70 @@ export function MonthlyReportModal({
               <p className="text-neutral-500">Nenhuma meta cadastrada.</p>
             )}
             {snapshot.goals.items.length > 0 && (
-              <div className="overflow-x-auto border border-white/[0.08] rounded-xl">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
-                      <th className="py-2 px-3 whitespace-nowrap">Meta</th>
-                      <th className="py-2 px-3 whitespace-nowrap">Tipo</th>
-                      <th className="py-2 px-3 text-right whitespace-nowrap">Guardado</th>
-                      <th className="py-2 px-3 text-right whitespace-nowrap">Alvo</th>
-                      <th className="py-2 px-3 text-right whitespace-nowrap">Progresso</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {snapshot.goals.items.map((goal) => (
-                      <tr
-                        key={goal.id || goal.name}
-                        className="border-b border-white/[0.04] last:border-b-0"
-                      >
-                        <td className="py-2 px-3 font-medium text-white">
-                          {goal.name}
-                        </td>
-                        <td className="py-2 px-3 text-neutral-300">{goal.kind}</td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {formatCurrency(goal.currentAmount)}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {formatCurrency(goal.targetAmount)}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {goal.progressPct.toFixed(0)}%
-                        </td>
+              <>
+                <ul className="space-y-2 sm:hidden print:hidden" role="list">
+                  {snapshot.goals.items.map((goal) => (
+                    <li
+                      key={goal.id || goal.name}
+                      className="p-3 rounded-xl bg-neutral-950/70 border border-white/[0.06] space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-medium text-white truncate">{goal.name}</p>
+                        <span className="text-[10px] text-neutral-400 shrink-0">{goal.kind}</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                        <div>
+                          <span className="block text-[10px] text-neutral-400 font-sans">Guardado</span>
+                          <span>{formatCurrency(goal.currentAmount)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-neutral-400 font-sans">Alvo</span>
+                          <span>{formatCurrency(goal.targetAmount)}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="block text-[10px] text-neutral-400 font-sans">Progresso</span>
+                          <span>{goal.progressPct.toFixed(0)}%</span>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <div className="hidden sm:block print:block overflow-x-auto border border-white/[0.08] rounded-xl">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
+                        <th className="py-2 px-3 whitespace-nowrap">Meta</th>
+                        <th className="py-2 px-3 whitespace-nowrap">Tipo</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Guardado</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Alvo</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap">Progresso</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {snapshot.goals.items.map((goal) => (
+                        <tr
+                          key={goal.id || goal.name}
+                          className="border-b border-white/[0.04] last:border-b-0"
+                        >
+                          <td className="py-2 px-3 font-medium text-white">
+                            {goal.name}
+                          </td>
+                          <td className="py-2 px-3 text-neutral-300">{goal.kind}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {formatCurrency(goal.currentAmount)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {formatCurrency(goal.targetAmount)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {goal.progressPct.toFixed(0)}%
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
         </div>

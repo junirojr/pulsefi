@@ -885,6 +885,7 @@ export default function App() {
       return;
     }
     if (targetTab === 'plans') {
+      setPlansViewMode('list');
       subsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
@@ -1361,7 +1362,7 @@ export default function App() {
 
       <MobileBottomNav
         activeTab={activeMobileTab}
-        showAddFab={plansViewMode === 'list'}
+        showAddFab={plansViewMode === 'list' && activeMobileTab === 'plans'}
         onNavigate={handleMobileNav}
         onOpenAddModal={handleOpenAddModal}
       />
