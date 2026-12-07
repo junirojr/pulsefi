@@ -4,6 +4,7 @@ import {
   CATEGORIES,
   DEFAULT_ACCOUNTS,
   FUNDING_SOURCES,
+  LEDGER_CATEGORIES,
 } from '../domain/constants';
 import { getCurrentMonthKey } from '../domain/monthlyCashflow';
 import { toIsoDate } from '../domain/subscriptions';
@@ -230,11 +231,13 @@ export function TransactionModal({
                 }
                 className="w-full min-h-[42px] sm:min-h-0 bg-neutral-950 border border-white/[0.1] rounded-lg py-2 px-3 text-xs text-white focus:outline-none focus:border-white/40"
               >
-                {categories.map((categoryOption) => (
-                  <option key={categoryOption.id} value={categoryOption.id}>
-                    {categoryOption.label}
-                  </option>
-                ))}
+                {mergeCategoryOptions(categories, formData.category).map(
+                  (categoryOption) => (
+                    <option key={categoryOption.id} value={categoryOption.id}>
+                      {categoryOption.label}
+                    </option>
+                  )
+                )}
               </select>
             </div>
 
@@ -331,6 +334,23 @@ export function TransactionModal({
 }
 
 export default TransactionModal;
+
+function mergeCategoryOptions(categories, currentCategory) {
+  const byId = new Map();
+  for (const item of LEDGER_CATEGORIES) {
+    byId.set(item.id, item);
+  }
+  for (const item of categories || []) {
+    if (item?.id && !byId.has(item.id)) {
+      byId.set(item.id, { id: item.id, label: item.label || item.id });
+    }
+  }
+  const trimmed = String(currentCategory || '').trim();
+  if (trimmed && !byId.has(trimmed)) {
+    byId.set(trimmed, { id: trimmed, label: trimmed });
+  }
+  return Array.from(byId.values());
+}
 
 function buildInitialTransactionForm(editingTransaction, selectedMonth) {
   if (editingTransaction) {
