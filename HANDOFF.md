@@ -62,35 +62,22 @@
 
 ## 4. Estado Atual & Próximos Passos
 
-A **Onda 4 está concluída, testada (`52/52` Vitest + `5/5` E2E local no preview) e publicada na `main`**.
+A **Onda 5 está concluída, testada (`60/60` Vitest + E2E completo Core + Ondas 1–5 no preview local, 0 erros de console) e publicada na `main`**.
 
-> **Nota de banco Supabase (Onda 4):** bloco da Onda 4 de `supabase/schema.sql` já aplicado em produção (`import_hash` em `transactions`, `public.savings_goals` e `public.delete_own_account()` atualizada). Ondas 1–4 estão todas aplicadas no banco.
-
-> **QA `.xlsx` concluído:** parser `.xlsx` corrigido para `read-excel-file` v9 (`readSheet` + normalização UTC de datas), navegação mensal adicionada ao estado vazio da `Sobra Prevista` e ao `Extrato`, com troca automática para o mês importado. Validado no preview local com conta Supabase autenticada.
+- **Onda 5 — Categorização por Regras, Relatório Mensal & Recorrência Inteligente:**
+  - Tabela `public.categorization_rules` com RLS estrito e exclusão em `public.delete_own_account()` (`supabase/schema.sql`), já aplicada em produção no Supabase (Ondas 1–5 todas aplicadas no banco).
+  - Regras automáticas (`src/domain/categorizationRules.js`, `src/services/categorizationRulesService.js`, `src/hooks/useCategorizationRules.js`, `CategorizationRulesModal.jsx`) aplicadas na importação de planilhas (`StatementImportModal.jsx`) e em lote nas transações em `Outros` no Extrato (`recategorizeTransactionsBatch` em `useLedger.js`).
+  - Relatório mensal exportável (`src/domain/monthlyReport.js`, `src/services/monthlyReportService.js`, `MonthlyReportModal.jsx`, `@media print` em `src/index.css`) com exportação CSV protegida contra CSV Injection e impressão/PDF client-side.
+  - Recorrência inteligente (`src/domain/recurrenceDetection.js`) detectando lançamentos mensais repetidos no Extrato com ação de 1 clique para criar conta fixa ou receita recorrente sem duplicação, e 8 testes em `src/domain/__tests__/wave5.test.js`.
+  - **QA `.xlsx` concluído (PR #20):** parser `.xlsx` corrigido para `read-excel-file` v9 (`readSheet` + normalização UTC de datas), navegação mensal adicionada ao estado vazio da `Sobra Prevista` e ao `Extrato`, com troca automática para o mês importado.
 
 ---
 
-## 5. Roadmap Futuro — Onda 5 (backlog priorizável)
-
-Ideias registradas para implementação futura. Cada item deve seguir o mesmo ciclo das ondas anteriores: migration idempotente (se houver tabela), domínio puro + Vitest, persistência híbrida (`localStorage` + Supabase, limpeza em `clearAccountLocalStorage()` e `delete_own_account()`), UI acessível PT-BR, validação local (`npm test`, `npm run build`, E2E em `npx vite preview --port 4173`) e PR.
-
-1. **Categorização automática por regras**
-   - Regras do usuário (ex.: descrição contém `UBER` → categoria `Transporte`), com prioridade e opção ativa/inativa.
-   - Aplicadas na importação de planilhas (`StatementImportModal`) e no Extrato (aplicar em lote nas transações sem categoria).
-   - Tabela sugerida: `public.categorization_rules` (`user_id`, `pattern`, `match_type`, `category`, `priority`, `is_active`) com RLS estrito.
-   - Domínio puro sugerido: `src/domain/categorizationRules.js`.
-2. **Relatório mensal exportável**
-   - Exportação (PDF e/ou CSV) do mês selecionado: Sobra Prevista, Previsto vs. Realizado por categoria, saldo por contraparte (Dívidas) e progresso das Metas.
-   - Reaproveitar `escapeCsvField` (proteção contra CSV Injection) em `src/services/transferService.js`; avaliar geração de PDF client-side sem nova dependência pesada (ex.: `window.print()` com folha de estilo de impressão).
-   - Sem nova tabela (somente leitura dos dados existentes).
-3. **Recorrência inteligente**
-   - Detectar lançamentos repetidos no Extrato (mesma descrição normalizada, valor similar, intervalo ~mensal) e sugerir criar conta a pagar ou receita recorrente.
-   - Ação de 1 clique para aceitar a sugestão, sem duplicar itens já existentes (anti-dupla-contagem com `payable_bill_id` / `expected_income_id`).
-   - Domínio puro sugerido: `src/domain/recurrenceDetection.js`; sem nova tabela no MVP.
+## 5. Backlog Técnico / Próximas Melhorias
 
 ### Itens técnicos de manutenção (oportunistas)
-- Teste de `.xlsx` real no navegador (ver pendência de QA acima).
-- Rodar `npm audit` e avaliar as vulnerabilidades reportadas após `npm install read-excel-file` (6 no total; verificar se vêm de devDependencies ou da nova dependência).
+- Rodar `npm audit` e avaliar as vulnerabilidades reportadas após `npm install read-excel-file` (verificar se vêm de devDependencies ou de produção).
+- Adicionar `<meta name="mobile-web-app-capable" content="yes" />` em `index.html` para eliminar o aviso de deprecação de `apple-mobile-web-app-capable` no Chromium.
 
 ---
 

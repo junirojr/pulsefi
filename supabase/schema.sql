@@ -458,6 +458,50 @@ create policy "savings_goals_delete_own"
   on public.savings_goals for delete to authenticated
   using (auth.uid() = user_id);
 
+-- Wave 5: Automatic categorization rules
+create table if not exists public.categorization_rules (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  pattern text not null check (char_length(trim(pattern)) between 1 and 120),
+  match_type text not null default 'contains' check (match_type in ('contains', 'starts_with', 'exact')),
+  category text not null check (char_length(trim(category)) between 1 and 80),
+  priority integer not null default 100 check (priority between 1 and 10000),
+  is_active boolean not null default true,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_categorization_rules_user_priority
+  on public.categorization_rules (user_id, priority, created_at);
+
+drop trigger if exists trg_categorization_rules_updated_at on public.categorization_rules;
+create trigger trg_categorization_rules_updated_at
+  before update on public.categorization_rules
+  for each row
+  execute function public.set_updated_at();
+
+alter table public.categorization_rules enable row level security;
+
+drop policy if exists "categorization_rules_select_own" on public.categorization_rules;
+create policy "categorization_rules_select_own"
+  on public.categorization_rules for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "categorization_rules_insert_own" on public.categorization_rules;
+create policy "categorization_rules_insert_own"
+  on public.categorization_rules for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "categorization_rules_update_own" on public.categorization_rules;
+create policy "categorization_rules_update_own"
+  on public.categorization_rules for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "categorization_rules_delete_own" on public.categorization_rules;
+create policy "categorization_rules_delete_own"
+  on public.categorization_rules for delete to authenticated
+  using (auth.uid() = user_id);
+
 create or replace function public.delete_own_account()
 returns void
 language plpgsql
@@ -472,6 +516,7 @@ begin
     raise exception 'Not authenticated';
   end if;
 
+  delete from public.categorization_rules where user_id = current_user_id;
   delete from public.transactions where user_id = current_user_id;
   delete from public.savings_goals where user_id = current_user_id;
   delete from public.debt_entries where user_id = current_user_id;

@@ -280,6 +280,41 @@ export function useLedger({ session, cloudConfig }) {
     [session, cloudConfig]
   );
 
+  const recategorizeTransactionsBatch = useCallback(
+    (updates) => {
+      if (!Array.isArray(updates) || updates.length === 0) return 0;
+
+      const categoryById = new Map();
+      for (const entry of updates) {
+        if (entry?.id && entry?.category) {
+          categoryById.set(entry.id, entry.category);
+        }
+      }
+      if (categoryById.size === 0) return 0;
+
+      const changedItems = [];
+      const nextList = transactions.map((item) => {
+        const nextCategory = categoryById.get(item.id);
+        if (!nextCategory || nextCategory === item.category) return item;
+        const updatedItem = normalizeTransaction({
+          ...item,
+          category: nextCategory,
+        });
+        changedItems.push(updatedItem);
+        return updatedItem;
+      });
+
+      if (changedItems.length === 0) return 0;
+
+      setTransactions(nextList);
+      upsertRemoteTransactionsBatch(changedItems, session, cloudConfig).catch(
+        () => {}
+      );
+      return changedItems.length;
+    },
+    [transactions, session, cloudConfig]
+  );
+
   const clearLedgerState = useCallback(() => {
     setTransactions([]);
     hydratedUidRef.current = null;
@@ -291,6 +326,7 @@ export function useLedger({ session, cloudConfig }) {
     saveTransaction,
     deleteTransaction,
     importTransactionsBatch,
+    recategorizeTransactionsBatch,
     syncSettledBillTransaction,
     syncSettledIncomeTransaction,
     syncSettledInstallmentTransaction,

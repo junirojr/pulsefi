@@ -12,6 +12,9 @@ import {
   Upload,
   ChevronLeft,
   ChevronRight,
+  Tag,
+  FileText,
+  Repeat,
 } from 'lucide-react';
 import {
   calculateMonthlyLedgerMetrics,
@@ -54,8 +57,13 @@ export function LedgerPanel({
   subscriptions,
   payableBills,
   usdRate,
+  categorizationRulesCount = 0,
+  recurringSuggestions = [],
   onStepMonth,
   onSelectMonth,
+  onOpenRulesModal,
+  onOpenReportModal,
+  onAcceptRecurringSuggestion,
   onAddTransaction,
   onOpenImportModal,
   onEditTransaction,
@@ -167,6 +175,31 @@ export function LedgerPanel({
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {typeof onOpenReportModal === 'function' && (
+              <button
+                type="button"
+                onClick={onOpenReportModal}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-white/10 text-neutral-200 hover:text-white font-medium text-xs inline-flex items-center gap-1.5 transition-colors"
+              >
+                <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                Relatório
+              </button>
+            )}
+            {typeof onOpenRulesModal === 'function' && (
+              <button
+                type="button"
+                onClick={onOpenRulesModal}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-white/10 text-neutral-200 hover:text-white font-medium text-xs inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                Regras
+                {categorizationRulesCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-mono">
+                    {categorizationRulesCount}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenImportModal}
@@ -218,6 +251,44 @@ export function LedgerPanel({
             </dd>
           </div>
         </dl>
+
+        {recurringSuggestions.length > 0 &&
+          typeof onAcceptRecurringSuggestion === 'function' && (
+            <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <Repeat className="w-4 h-4 text-indigo-400 shrink-0" aria-hidden="true" />
+                <p className="text-xs font-semibold text-indigo-200">
+                  Recorrências detectadas no Extrato ({recurringSuggestions.length})
+                </p>
+              </div>
+              <ul className="space-y-2" role="list">
+                {recurringSuggestions.slice(0, 4).map((suggestion) => (
+                  <li
+                    key={suggestion.id}
+                    className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-neutral-950/70 border border-white/[0.06]"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-white truncate">
+                        {suggestion.description}
+                      </p>
+                      <p className="text-[11px] text-neutral-400">
+                        {suggestion.distinctMonthsCount} meses · média{' '}
+                        {formatCurrency(suggestion.suggestedAmount)} ·{' '}
+                        {suggestion.suggestedCategory}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onAcceptRecurringSuggestion(suggestion)}
+                      className="min-h-[32px] px-3 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-neutral-950 font-semibold text-[11px] transition-colors shrink-0"
+                    >
+                      {resolveRecurringActionLabel(suggestion.type)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
       </section>
 
       {/* Planned vs Actual Comparison */}
@@ -523,4 +594,9 @@ function resolveTransactionAmountClass(isIncome) {
 function formatTransactionAmount(isIncome, amount) {
   if (isIncome) return `+${formatCurrency(amount)}`;
   return `-${formatCurrency(amount)}`;
+}
+
+function resolveRecurringActionLabel(type) {
+  if (type === 'income') return 'Criar receita recorrente';
+  return 'Criar conta fixa';
 }

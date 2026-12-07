@@ -15,6 +15,7 @@ import { parseStatementSpreadsheetFile } from '../services/statementParserServic
 export function StatementImportModal({
   isOpen,
   existingTransactions,
+  categorizationRules = [],
   onClose,
   onImportTransactions,
 }) {
@@ -59,9 +60,10 @@ export function StatementImportModal({
       rows: rawRows,
       mapping,
       existingTransactions,
+      categorizationRules,
       defaultAccountName,
     });
-  }, [rawRows, mapping, existingTransactions, defaultAccountName]);
+  }, [rawRows, mapping, existingTransactions, categorizationRules, defaultAccountName]);
 
   if (!isOpen) return null;
 

@@ -1,4 +1,5 @@
 import { isValidIsoDate, toIsoDate } from './subscriptions';
+import { applyCategorizationRules } from './categorizationRules';
 
 const DATE_COLUMN_ALIASES = [
   'data',
@@ -173,6 +174,7 @@ export function buildImportPreviewRows({
   rows,
   mapping,
   existingTransactions = [],
+  categorizationRules = [],
   defaultAccountName = 'Conta Principal',
   maxRows = 500,
 }) {
@@ -196,6 +198,7 @@ export function buildImportPreviewRows({
       rawRow,
       rowIndex,
       mapping,
+      categorizationRules,
       defaultAccountName,
       withinFileCounts,
       existingHashes,
@@ -231,6 +234,7 @@ function parseSingleStatementRow({
   rawRow,
   rowIndex,
   mapping,
+  categorizationRules,
   defaultAccountName,
   withinFileCounts,
   existingHashes,
@@ -257,8 +261,15 @@ function parseSingleStatementRow({
     mapping.signMode
   );
   const amount = Math.abs(signedAmount);
-  const category =
-    resolveOptionalCell(rawRow, mapping.categoryIndex).slice(0, 60) || 'Outros';
+  const rawCategory = resolveOptionalCell(rawRow, mapping.categoryIndex).slice(
+    0,
+    60
+  );
+  const category = resolveImportedCategory(
+    rawCategory,
+    description,
+    categorizationRules
+  );
   const accountName =
     resolveOptionalCell(rawRow, mapping.accountIndex).slice(0, 80) ||
     defaultAccountName;
@@ -441,6 +452,17 @@ function resolveImportedTransactionType(rawTypeCell, signedAmount, signMode) {
 function resolveOptionalCell(rawRow, columnIndex) {
   if (columnIndex < 0 || columnIndex >= rawRow.length) return '';
   return String(rawRow[columnIndex] ?? '').trim();
+}
+
+function resolveImportedCategory(rawCategory, description, categorizationRules) {
+  if (rawCategory && rawCategory !== 'Outros') {
+    return rawCategory;
+  }
+  return applyCategorizationRules(
+    description,
+    categorizationRules,
+    rawCategory || 'Outros'
+  );
 }
 
 function resolveInvalidReason(occurredDate, description, signedAmount) {

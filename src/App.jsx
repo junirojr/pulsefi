@@ -34,12 +34,19 @@ import {
   findTopBudgetVillain,
 } from './domain/insights';
 import { DEFAULT_PAYMENT_METHOD } from './domain/constants';
+import {
+  calculateMonthlyLedgerMetrics,
+  calculatePlannedVsActualByCategory,
+} from './domain/ledger';
+import { buildMonthlyReportSnapshot } from './domain/monthlyReport';
+import { detectRecurringSuggestions } from './domain/recurrenceDetection';
 import { formatCurrency, formatRateBR, formatShortDate } from './domain/formatters';
 import {
   exportBackupToJson,
   exportSubscriptionsToCsv,
   parseBackupJsonFile,
 } from './services/transferService';
+import { exportMonthlyReportToCsv } from './services/monthlyReportService';
 import { inspectAuthRedirectStatus } from './services/cloudSyncService';
 import { useSubscriptions } from './hooks/useSubscriptions';
 import { useCustomCategories } from './hooks/useCustomCategories';
@@ -48,6 +55,7 @@ import { useMonthlyCashflow } from './hooks/useMonthlyCashflow';
 import { useLedger } from './hooks/useLedger';
 import { useDebts } from './hooks/useDebts';
 import { useSavingsGoals } from './hooks/useSavingsGoals';
+import { useCategorizationRules } from './hooks/useCategorizationRules';
 import { useUsdRate } from './hooks/useUsdRate';
 import { useMonthlyBudget } from './hooks/useMonthlyBudget';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -89,6 +97,12 @@ const LedgerPanel = lazy(() => import('./components/LedgerPanel'));
 const TransactionModal = lazy(() => import('./components/TransactionModal'));
 const StatementImportModal = lazy(() =>
   import('./components/StatementImportModal')
+);
+const CategorizationRulesModal = lazy(() =>
+  import('./components/CategorizationRulesModal')
+);
+const MonthlyReportModal = lazy(() =>
+  import('./components/MonthlyReportModal')
 );
 const DebtsPanel = lazy(() => import('./components/DebtsPanel'));
 const DebtModal = lazy(() => import('./components/DebtModal'));
@@ -187,6 +201,7 @@ export default function App() {
   const clearLedgerRef = useRef(() => {});
   const clearDebtsRef = useRef(() => {});
   const clearGoalsRef = useRef(() => {});
+  const clearRulesRef = useRef(() => {});
 
   const handleClearLocalSessionState = useCallback(() => {
     clearAll();
@@ -196,6 +211,7 @@ export default function App() {
     clearLedgerRef.current();
     clearDebtsRef.current();
     clearGoalsRef.current();
+    clearRulesRef.current();
     resetRate();
     clearBudget();
     alerts.resetAlertPrefs();
@@ -207,6 +223,8 @@ export default function App() {
     setCashflowModalState({ isOpen: false, mode: 'income', editingItem: null });
     setTransactionModalState({ isOpen: false, editingTransaction: null });
     setIsStatementImportOpen(false);
+    setIsRulesModalOpen(false);
+    setIsReportModalOpen(false);
     setGoalModalState({ isOpen: false, editingGoal: null });
     setDebtModalState({ isOpen: false, defaultCounterpartyId: '' });
     setCounterpartyModalState({ isOpen: false, editingCounterparty: null });
@@ -258,6 +276,8 @@ export default function App() {
     editingTransaction: null,
   });
   const [isStatementImportOpen, setIsStatementImportOpen] = useState(false);
+  const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [goalModalState, setGoalModalState] = useState({
     isOpen: false,
     editingGoal: null,
@@ -397,6 +417,62 @@ export default function App() {
   });
 
   clearGoalsRef.current = savingsGoals.clearGoalsState;
+
+  const categorizationRules = useCategorizationRules({
+    session: cloudAuth.session,
+    cloudConfig: cloudAuth.cloudConfig,
+  });
+
+  clearRulesRef.current = categorizationRules.clearRulesState;
+
+  const recurringSuggestions = useMemo(
+    () =>
+      detectRecurringSuggestions({
+        transactions: ledger.transactions,
+        payableBills: cashflow.payableBills,
+        expectedIncomes: cashflow.expectedIncomes,
+        selectedMonth: cashflow.selectedMonth,
+      }),
+    [
+      ledger.transactions,
+      cashflow.payableBills,
+      cashflow.expectedIncomes,
+      cashflow.selectedMonth,
+    ]
+  );
+
+  const monthlyReportSnapshot = useMemo(() => {
+    if (!isReportModalOpen) return null;
+    const ledgerMetrics = calculateMonthlyLedgerMetrics(
+      ledger.transactions,
+      cashflow.selectedMonth
+    );
+    const plannedVsActual = calculatePlannedVsActualByCategory({
+      transactions: ledger.transactions,
+      payableBills: cashflow.payableBills,
+      subscriptions: workspaceSubscriptions,
+      targetMonth: cashflow.selectedMonth,
+      usdRate,
+    });
+    return buildMonthlyReportSnapshot({
+      selectedMonth: cashflow.selectedMonth,
+      surplusSummary: cashflow.surplusSummary,
+      plannedVsActual,
+      counterpartyBalances: debtsState.counterpartyBalances,
+      goalsSummary: savingsGoals.goalsSummary,
+      ledgerMetrics,
+    });
+  }, [
+    isReportModalOpen,
+    ledger.transactions,
+    cashflow.selectedMonth,
+    cashflow.payableBills,
+    cashflow.surplusSummary,
+    workspaceSubscriptions,
+    usdRate,
+    debtsState.counterpartyBalances,
+    savingsGoals.goalsSummary,
+  ]);
 
   const filteredSubscriptions = useMemo(
     () =>
@@ -623,6 +699,32 @@ export default function App() {
       return;
     }
     showToast('Nenhuma nova transação para importar (todas já existiam).');
+  };
+
+  const handleAcceptRecurringSuggestion = (suggestion) => {
+    if (suggestion.type === 'income') {
+      cashflow.saveIncome({
+        description: suggestion.description,
+        amount: suggestion.suggestedAmount,
+        expectedDate: suggestion.dueDate,
+        fundingSource: resolveRecurringFundingSource(suggestion.suggestedCategory),
+        isRecurring: true,
+        status: 'pending',
+      });
+      showToast(`Receita recorrente "${suggestion.description}" criada!`);
+      return;
+    }
+
+    cashflow.saveBill({
+      name: suggestion.description,
+      amount: suggestion.suggestedAmount,
+      dueDate: suggestion.dueDate,
+      category: suggestion.suggestedCategory,
+      cardMeta: suggestion.suggestedAccountName,
+      isRecurring: true,
+      status: 'pending',
+    });
+    showToast(`Conta fixa "${suggestion.description}" criada!`);
   };
 
   const handleOpenAddGoal = () => {
@@ -1110,8 +1212,13 @@ export default function App() {
                   subscriptions={workspaceSubscriptions}
                   payableBills={cashflow.payableBills}
                   usdRate={usdRate}
+                  categorizationRulesCount={categorizationRules.rules.length}
+                  recurringSuggestions={recurringSuggestions}
                   onStepMonth={cashflow.stepMonth}
                   onSelectMonth={cashflow.setSelectedMonth}
+                  onOpenRulesModal={() => setIsRulesModalOpen(true)}
+                  onOpenReportModal={() => setIsReportModalOpen(true)}
+                  onAcceptRecurringSuggestion={handleAcceptRecurringSuggestion}
                   onAddTransaction={handleOpenAddTransaction}
                   onOpenImportModal={() => setIsStatementImportOpen(true)}
                   onEditTransaction={handleOpenEditTransaction}
@@ -1399,8 +1506,54 @@ export default function App() {
           <StatementImportModal
             isOpen={isStatementImportOpen}
             existingTransactions={ledger.transactions}
+            categorizationRules={categorizationRules.rules}
             onClose={() => setIsStatementImportOpen(false)}
             onImportTransactions={handleImportSpreadsheetTransactions}
+          />
+        </Suspense>
+      )}
+
+      {isRulesModalOpen && (
+        <Suspense fallback={null}>
+          <CategorizationRulesModal
+            isOpen={isRulesModalOpen}
+            rules={categorizationRules.rules}
+            transactions={ledger.transactions}
+            customCategories={allCategories}
+            onSaveRule={(draft, existingId) => {
+              categorizationRules.saveRule(draft, existingId);
+              showToast(resolveRuleSavedToast(existingId));
+            }}
+            onToggleRuleActive={(ruleId) => {
+              categorizationRules.toggleRuleActive(ruleId);
+            }}
+            onDeleteRule={(ruleId) => {
+              categorizationRules.deleteRule(ruleId);
+              showToast('Regra removida.', 'info');
+            }}
+            onApplyRulesToLedger={(updates) => {
+              const updatedCount = ledger.recategorizeTransactionsBatch(updates);
+              if (updatedCount > 0) {
+                showToast(
+                  `${updatedCount} lançamento(s) recategorizado(s) automaticamente!`
+                );
+              }
+            }}
+            onClose={() => setIsRulesModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {isReportModalOpen && (
+        <Suspense fallback={null}>
+          <MonthlyReportModal
+            isOpen={isReportModalOpen}
+            snapshot={monthlyReportSnapshot}
+            onExportCsv={(snapshot) => {
+              exportMonthlyReportToCsv(snapshot);
+              showToast('Relatório CSV exportado!');
+            }}
+            onClose={() => setIsReportModalOpen(false)}
           />
         </Suspense>
       )}
@@ -1544,4 +1697,15 @@ function resolveImportedTargetMonth(drafts, currentMonth) {
     }
   }
   return latestMonth || currentMonth;
+}
+
+function resolveRuleSavedToast(existingId) {
+  if (existingId) return 'Regra atualizada!';
+  return 'Regra de categorização criada!';
+}
+
+function resolveRecurringFundingSource(category) {
+  const normalized = String(category || '').trim();
+  if (normalized && normalized !== 'Renda') return normalized;
+  return 'Outros';
 }
