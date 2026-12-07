@@ -77,6 +77,21 @@ export const CATEGORIES = [
   { id: 'Outros', label: 'Outros', color: '#8b5cf6', iconName: 'CreditCard' },
 ];
 
+export const LEDGER_CATEGORIES = [
+  { id: 'Alimentação', label: 'Alimentação' },
+  { id: 'Mercado', label: 'Mercado' },
+  { id: 'Transporte', label: 'Transporte' },
+  { id: 'Moradia', label: 'Moradia' },
+  { id: 'Saúde & Fitness', label: 'Saúde & Fitness' },
+  { id: 'Educação', label: 'Educação' },
+  { id: 'Lazer', label: 'Lazer' },
+  { id: 'Streaming', label: 'Streaming' },
+  { id: 'Software & Nuvem', label: 'Software & Nuvem' },
+  { id: 'Cartão de Crédito', label: 'Cartão de Crédito' },
+  { id: 'Renda', label: 'Renda' },
+  { id: 'Outros', label: 'Outros' },
+];
+
 export const CATEGORY_META = Object.fromEntries(
   CATEGORIES.map(({ id, color, iconName }) => [id, { color, iconName }])
 );

@@ -289,6 +289,9 @@ const MERCHANT_ALIAS_RULES = [
       'veloe',
       'pedagio',
       'bilhete unico',
+      'compra meio de transporte',
+      'top sp',
+      'tarfa',
       'cptm',
       'latam',
       'azul linhas',
@@ -478,7 +481,7 @@ export function cleanBankDescription(rawDescription) {
   // 2. OFX combined "Merchant — Compra no debito: ..." or "Pagamento Fatura - NAME — Pagamento efetuado: ..."
   let cleaned = original
     .replace(/\s*[—–-]\s*(compra\s+no\s+d[eé]bito|compra\s+no\s+cr[eé]dito|compra\s+com\s+cart[aã]o|pagamento\s+efetuado|d[eé]bito\s+autom[aá]tico)\s*:.*$/i, '')
-    .replace(/^(compra\s+no\s+d[eé]bito|compra\s+no\s+cr[eé]dito|compra\s+com\s+cart[aã]o|pagamento\s+de\s+boleto|pagamento\s+efetuado|transfer[eê]ncia\s+enviada\s+pelo\s+pix)\s*[:-]\s*/i, '')
+    .replace(/^(compra\s+no\s+d[eé]bito|compra\s+no\s+cr[eé]dito|compra\s+com\s+cart[aã]o|compra\s+meio\s+de\s+transporte|pagamento\s+de\s+boleto|pagamento\s+efetuado|transfer[eê]ncia\s+enviada\s+pelo\s+pix)\s*[:-]\s*/i, '')
     .replace(/^"No\s+estabelecimento\s+/i, '')
     .replace(/^ifd\*/i, 'iFood — ')
     .replace(/\bparc(?:ela)?\.?\s*\d{1,2}\/\d{1,2}\b/gi, '')
