@@ -24,6 +24,7 @@ export function StatementImportModal({
   const [rawRows, setRawRows] = useState([]);
   const [mapping, setMapping] = useState(null);
   const [defaultAccountName, setDefaultAccountName] = useState('Conta Principal');
+  const [cleanDescriptions, setCleanDescriptions] = useState(true);
   const [parseError, setParseError] = useState('');
   const [isParsing, setIsParsing] = useState(false);
   const fileInputRef = useRef(null);
@@ -36,6 +37,7 @@ export function StatementImportModal({
     setRawRows([]);
     setMapping(null);
     setDefaultAccountName('Conta Principal');
+    setCleanDescriptions(true);
     setParseError('');
     setIsParsing(false);
 
@@ -61,9 +63,17 @@ export function StatementImportModal({
       mapping,
       existingTransactions,
       categorizationRules,
+      cleanDescriptions,
       defaultAccountName,
     });
-  }, [rawRows, mapping, existingTransactions, categorizationRules, defaultAccountName]);
+  }, [
+    rawRows,
+    mapping,
+    existingTransactions,
+    categorizationRules,
+    cleanDescriptions,
+    defaultAccountName,
+  ]);
 
   if (!isOpen) return null;
 
@@ -174,6 +184,24 @@ export function StatementImportModal({
             {resolveUploadButtonLabel(isParsing, fileName)}
           </button>
         </div>
+
+        <label
+          htmlFor="statement-clean-descriptions-checkbox"
+          className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer select-none"
+        >
+          <input
+            id="statement-clean-descriptions-checkbox"
+            type="checkbox"
+            checked={cleanDescriptions}
+            onChange={(changeEvent) =>
+              setCleanDescriptions(changeEvent.target.checked)
+            }
+            className="w-4 h-4 rounded border-white/20 bg-neutral-950 text-emerald-500 focus:ring-emerald-500/40"
+          />
+          <span>
+            Padronizar nomes do banco e reconhecer serviços automaticamente
+          </span>
+        </label>
 
         {parseError && (
           <div

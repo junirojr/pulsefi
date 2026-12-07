@@ -1,4 +1,5 @@
 import { parseMonthKey } from './monthlyCashflow';
+import { cleanBankDescription } from './statementIntelligence';
 
 /**
  * Pure domain logic for Wave 5 smart recurrence detection from Ledger transactions.
@@ -49,7 +50,7 @@ export function detectRecurringSuggestions({
     suggestions.push({
       id: suggestionId,
       type: group.type,
-      description: latestItem.description,
+      description: cleanBankDescription(latestItem.description) || latestItem.description,
       normalizedKey: group.normalizedDescription,
       suggestedAmount: averageAmount,
       suggestedCategory: latestItem.category || 'Outros',
@@ -81,7 +82,8 @@ function groupUnlinkedTransactions(transactions) {
     }
 
     const type = resolveTransactionType(tx.type);
-    const normalizedDescription = normalizeText(tx.description);
+    const cleanedDesc = cleanBankDescription(tx.description) || tx.description;
+    const normalizedDescription = normalizeText(cleanedDesc);
     if (!normalizedDescription) continue;
 
     const key = `${type}|${normalizedDescription}`;

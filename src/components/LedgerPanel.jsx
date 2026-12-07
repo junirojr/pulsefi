@@ -15,6 +15,7 @@ import {
   Tag,
   FileText,
   Repeat,
+  Sparkles,
 } from 'lucide-react';
 import {
   calculateMonthlyLedgerMetrics,
@@ -59,12 +60,17 @@ export function LedgerPanel({
   usdRate,
   categorizationRulesCount = 0,
   recurringSuggestions = [],
+  detectedSubscriptions = [],
+  renameSuggestions = [],
   onStepMonth,
   onSelectMonth,
   onOpenRulesModal,
   onOpenReportModal,
   onAcceptRecurringSuggestion,
   onDismissRecurringSuggestion,
+  onAcceptDetectedSubscription,
+  onDismissDetectedSubscription,
+  onStandardizeNames,
   onAddTransaction,
   onOpenImportModal,
   onEditTransaction,
@@ -252,6 +258,85 @@ export function LedgerPanel({
             </dd>
           </div>
         </dl>
+
+        {(detectedSubscriptions.length > 0 || renameSuggestions.length > 0) && (
+          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles
+                  className="w-4 h-4 text-emerald-400 shrink-0"
+                  aria-hidden="true"
+                />
+                <p className="text-xs font-semibold text-emerald-200">
+                  Análise Inteligente do Extrato
+                </p>
+              </div>
+              {renameSuggestions.length > 0 &&
+                typeof onStandardizeNames === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => onStandardizeNames(renameSuggestions)}
+                    className="min-h-[32px] px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-semibold text-[11px] transition-colors shrink-0"
+                  >
+                    Padronizar {renameSuggestions.length} nome(s)
+                  </button>
+                )}
+            </div>
+
+            {renameSuggestions.length > 0 && (
+              <p className="text-[11px] text-neutral-300">
+                Ex.: &quot;{renameSuggestions[0].originalDescription}&quot; →{' '}
+                <span className="text-emerald-300 font-medium">
+                  {renameSuggestions[0].cleanDescription}
+                </span>
+              </p>
+            )}
+
+            {detectedSubscriptions.length > 0 &&
+              typeof onAcceptDetectedSubscription === 'function' && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-medium text-neutral-300">
+                    Assinaturas reconhecidas no Extrato ({detectedSubscriptions.length})
+                  </p>
+                  <ul className="space-y-2" role="list">
+                    {detectedSubscriptions.slice(0, 4).map((sub) => (
+                      <li
+                        key={sub.id}
+                        className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-2.5 rounded-lg bg-neutral-950/70 border border-white/[0.06]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium text-white truncate">
+                            {sub.name}
+                          </p>
+                          <p className="text-[11px] text-neutral-400">
+                            {formatCurrency(sub.amount)}/mês · {sub.category}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {typeof onDismissDetectedSubscription === 'function' && (
+                            <button
+                              type="button"
+                              onClick={() => onDismissDetectedSubscription(sub)}
+                              className="min-h-[32px] px-2.5 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-white/10 text-neutral-300 hover:text-white font-medium text-[11px] transition-colors"
+                            >
+                              Recusar
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onAcceptDetectedSubscription(sub)}
+                            className="min-h-[32px] px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-semibold text-[11px] transition-colors"
+                          >
+                            Adicionar Assinatura
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+          </div>
+        )}
 
         {recurringSuggestions.length > 0 &&
           typeof onAcceptRecurringSuggestion === 'function' && (
