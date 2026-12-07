@@ -18,6 +18,7 @@ import {
   Receipt,
   HandCoins,
   Target,
+  TrendingUp,
 } from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
@@ -62,6 +63,7 @@ import { useLedger } from './hooks/useLedger';
 import { useDebts } from './hooks/useDebts';
 import { useSavingsGoals } from './hooks/useSavingsGoals';
 import { useCategorizationRules } from './hooks/useCategorizationRules';
+import { useInvestments } from './hooks/useInvestments';
 import { useUsdRate } from './hooks/useUsdRate';
 import { useMonthlyBudget } from './hooks/useMonthlyBudget';
 import { usePwaInstall } from './hooks/usePwaInstall';
@@ -109,6 +111,15 @@ const CategorizationRulesModal = lazy(() =>
 );
 const MonthlyReportModal = lazy(() =>
   import('./components/MonthlyReportModal')
+);
+const InvestmentsPanel = lazy(() =>
+  import('./components/InvestmentsPanel')
+);
+const InvestmentModal = lazy(() =>
+  import('./components/InvestmentModal')
+);
+const InvestmentMovementModal = lazy(() =>
+  import('./components/InvestmentMovementModal')
 );
 const DebtsPanel = lazy(() => import('./components/DebtsPanel'));
 const DebtModal = lazy(() => import('./components/DebtModal'));
@@ -208,6 +219,7 @@ export default function App() {
   const clearDebtsRef = useRef(() => {});
   const clearGoalsRef = useRef(() => {});
   const clearRulesRef = useRef(() => {});
+  const clearInvestmentsRef = useRef(() => {});
 
   const handleClearLocalSessionState = useCallback(() => {
     clearAll();
@@ -218,6 +230,7 @@ export default function App() {
     clearDebtsRef.current();
     clearGoalsRef.current();
     clearRulesRef.current();
+    clearInvestmentsRef.current();
     setDismissedRecurrenceIds([]);
     removeStorageKey(STORAGE_KEYS.DISMISSED_RECURRENCES);
     resetRate();
@@ -286,6 +299,15 @@ export default function App() {
   const [isStatementImportOpen, setIsStatementImportOpen] = useState(false);
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [investmentModalState, setInvestmentModalState] = useState({
+    isOpen: false,
+    editingInvestment: null,
+  });
+  const [investmentMovementModalState, setInvestmentMovementModalState] =
+    useState({
+      isOpen: false,
+      investment: null,
+    });
   const [dismissedRecurrenceIds, setDismissedRecurrenceIds] = useState(() => {
     const stored = readStorageJSON(STORAGE_KEYS.DISMISSED_RECURRENCES, []);
     if (Array.isArray(stored)) return stored;
@@ -438,6 +460,14 @@ export default function App() {
 
   clearRulesRef.current = categorizationRules.clearRulesState;
 
+  const investmentsState = useInvestments({
+    selectedMonth: cashflow.selectedMonth,
+    session: cloudAuth.session,
+    cloudConfig: cloudAuth.cloudConfig,
+  });
+
+  clearInvestmentsRef.current = investmentsState.clearInvestmentsState;
+
   const recurringSuggestions = useMemo(
     () =>
       detectRecurringSuggestions({
@@ -491,6 +521,7 @@ export default function App() {
       plannedVsActual,
       counterpartyBalances: debtsState.counterpartyBalances,
       goalsSummary: savingsGoals.goalsSummary,
+      portfolioSummary: investmentsState.portfolioSummary,
       ledgerMetrics,
     });
   }, [
@@ -503,6 +534,7 @@ export default function App() {
     usdRate,
     debtsState.counterpartyBalances,
     savingsGoals.goalsSummary,
+    investmentsState.portfolioSummary,
   ]);
 
   const filteredSubscriptions = useMemo(
@@ -1214,6 +1246,18 @@ export default function App() {
                   <Target className="w-3.5 h-3.5" aria-hidden="true" />
                   Metas
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={plansViewMode === 'investments'}
+                  onClick={() => setPlansViewMode('investments')}
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                    plansViewMode === 'investments'
+                  )}`}
+                >
+                  <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
+                  Investimentos
+                </button>
                 {hasAnyFinancialItems && (
                   <button
                     type="button"
@@ -1336,6 +1380,62 @@ export default function App() {
                   onOpenEditGoal={handleOpenEditGoal}
                   onDeleteGoal={handleDeleteGoal}
                   onQuickContribute={handleQuickContributeGoal}
+                />
+              </Suspense>
+            )}
+
+            {plansViewMode === 'investments' && (
+              <Suspense
+                fallback={
+                  <div className="h-64 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                }
+              >
+                <InvestmentsPanel
+                  investments={investmentsState.investments}
+                  portfolioSummary={investmentsState.portfolioSummary}
+                  rebalancing={investmentsState.rebalancing}
+                  allocationTargets={investmentsState.allocationTargets}
+                  isRefreshingQuotes={investmentsState.isRefreshingQuotes}
+                  onAddInvestment={() =>
+                    setInvestmentModalState({
+                      isOpen: true,
+                      editingInvestment: null,
+                    })
+                  }
+                  onEditInvestment={(asset) =>
+                    setInvestmentModalState({
+                      isOpen: true,
+                      editingInvestment: asset,
+                    })
+                  }
+                  onDeleteInvestment={(asset) => {
+                    investmentsState.deleteInvestment(asset.id);
+                    showToast(`Ativo "${asset.name}" removido.`, 'info');
+                  }}
+                  onOpenMovementModal={(asset) =>
+                    setInvestmentMovementModalState({
+                      isOpen: true,
+                      investment: asset,
+                    })
+                  }
+                  onRefreshQuotes={async () => {
+                    const updatedCount =
+                      await investmentsState.refreshMarketQuotes();
+                    if (updatedCount > 0) {
+                      showToast(
+                        `${updatedCount} cotação(ões) atualizada(s) com sucesso!`
+                      );
+                      return;
+                    }
+                    showToast(
+                      'Nenhuma cotação alterada (verifique ticker e quantidade).',
+                      'info'
+                    );
+                  }}
+                  onUpdateAllocationTargets={(nextTargets) => {
+                    investmentsState.updateAllocationTargets(nextTargets);
+                    showToast('Metas de alocação salvas!');
+                  }}
                 />
               </Suspense>
             )}
@@ -1630,6 +1730,40 @@ export default function App() {
         </Suspense>
       )}
 
+      {investmentModalState.isOpen && (
+        <Suspense fallback={null}>
+          <InvestmentModal
+            isOpen={investmentModalState.isOpen}
+            editingInvestment={investmentModalState.editingInvestment}
+            onSave={(draft, existingId) => {
+              investmentsState.saveInvestment(draft, existingId);
+              setInvestmentModalState({ isOpen: false, editingInvestment: null });
+              showToast(resolveInvestmentSavedToast(existingId));
+            }}
+            onClose={() =>
+              setInvestmentModalState({ isOpen: false, editingInvestment: null })
+            }
+          />
+        </Suspense>
+      )}
+
+      {investmentMovementModalState.isOpen && (
+        <Suspense fallback={null}>
+          <InvestmentMovementModal
+            isOpen={investmentMovementModalState.isOpen}
+            investment={investmentMovementModalState.investment}
+            onSaveMovement={(draft) => {
+              investmentsState.recordMovement(draft);
+              setInvestmentMovementModalState({ isOpen: false, investment: null });
+              showToast('Movimentação registrada!');
+            }}
+            onClose={() =>
+              setInvestmentMovementModalState({ isOpen: false, investment: null })
+            }
+          />
+        </Suspense>
+      )}
+
       {goalModalState.isOpen && (
         <Suspense fallback={null}>
           <GoalModal
@@ -1780,4 +1914,9 @@ function resolveRecurringFundingSource(category) {
   const normalized = String(category || '').trim();
   if (normalized && normalized !== 'Renda') return normalized;
   return 'Outros';
+}
+
+function resolveInvestmentSavedToast(existingId) {
+  if (existingId) return 'Investimento atualizado!';
+  return 'Investimento cadastrado!';
 }

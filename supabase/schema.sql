@@ -502,6 +502,91 @@ create policy "categorization_rules_delete_own"
   on public.categorization_rules for delete to authenticated
   using (auth.uid() = user_id);
 
+-- Wave 6: Investments portfolio & movements
+create table if not exists public.investments (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 1 and 120),
+  ticker text null check (ticker is null or char_length(trim(ticker)) <= 20),
+  asset_class text not null default 'renda_fixa' check (asset_class in ('renda_fixa', 'acoes', 'fiis', 'cripto', 'exterior', 'previdencia', 'outros')),
+  institution text null check (institution is null or char_length(trim(institution)) <= 80),
+  quantity numeric(18, 8) not null default 0 check (quantity >= 0),
+  invested_amount numeric(14, 2) not null default 0 check (invested_amount >= 0),
+  current_value numeric(14, 2) not null default 0 check (current_value >= 0),
+  liquidity text not null default 'diaria' check (liquidity in ('diaria', 'vencimento')),
+  maturity_date date null,
+  notes text null check (notes is null or char_length(notes) <= 500),
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_investments_user_class
+  on public.investments (user_id, asset_class, created_at);
+
+drop trigger if exists trg_investments_updated_at on public.investments;
+create trigger trg_investments_updated_at
+  before update on public.investments
+  for each row
+  execute function public.set_updated_at();
+
+alter table public.investments enable row level security;
+
+drop policy if exists "investments_select_own" on public.investments;
+create policy "investments_select_own"
+  on public.investments for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "investments_insert_own" on public.investments;
+create policy "investments_insert_own"
+  on public.investments for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "investments_update_own" on public.investments;
+create policy "investments_update_own"
+  on public.investments for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "investments_delete_own" on public.investments;
+create policy "investments_delete_own"
+  on public.investments for delete to authenticated
+  using (auth.uid() = user_id);
+
+create table if not exists public.investment_movements (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  investment_id uuid not null references public.investments(id) on delete cascade,
+  movement_type text not null check (movement_type in ('deposit', 'withdrawal', 'dividend')),
+  amount numeric(14, 2) not null check (amount > 0),
+  occurred_date date not null,
+  notes text null check (notes is null or char_length(notes) <= 300),
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_investment_movements_user_date
+  on public.investment_movements (user_id, occurred_date desc);
+
+alter table public.investment_movements enable row level security;
+
+drop policy if exists "investment_movements_select_own" on public.investment_movements;
+create policy "investment_movements_select_own"
+  on public.investment_movements for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "investment_movements_insert_own" on public.investment_movements;
+create policy "investment_movements_insert_own"
+  on public.investment_movements for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "investment_movements_update_own" on public.investment_movements;
+create policy "investment_movements_update_own"
+  on public.investment_movements for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "investment_movements_delete_own" on public.investment_movements;
+create policy "investment_movements_delete_own"
+  on public.investment_movements for delete to authenticated
+  using (auth.uid() = user_id);
+
 create or replace function public.delete_own_account()
 returns void
 language plpgsql
@@ -516,6 +601,8 @@ begin
     raise exception 'Not authenticated';
   end if;
 
+  delete from public.investment_movements where user_id = current_user_id;
+  delete from public.investments where user_id = current_user_id;
   delete from public.categorization_rules where user_id = current_user_id;
   delete from public.transactions where user_id = current_user_id;
   delete from public.savings_goals where user_id = current_user_id;

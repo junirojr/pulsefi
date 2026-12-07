@@ -24,6 +24,7 @@ export function buildMonthlyReportSnapshot({
   plannedVsActual = [],
   counterpartyBalances = [],
   goalsSummary,
+  portfolioSummary,
   ledgerMetrics,
 }) {
   const [year, monthNumber] = parseMonthKey(selectedMonth);
@@ -104,6 +105,13 @@ export function buildMonthlyReportSnapshot({
         progressPct: Number(goal.progressPercent ?? goal.progressPct ?? 0),
       })),
     },
+    investments: {
+      totalCurrentValue: Number(portfolioSummary?.totalCurrentValue || 0),
+      totalInvested: Number(portfolioSummary?.totalInvested || 0),
+      totalReturnAmount: Number(portfolioSummary?.totalReturnAmount || 0),
+      monthDeposits: Number(portfolioSummary?.monthDeposits || 0),
+      monthDividends: Number(portfolioSummary?.monthDividends || 0),
+    },
   };
 }
 
@@ -133,6 +141,11 @@ export function buildMonthlyReportCsv(snapshot, escapeField) {
   lines.push([escapeField('Extrato'), escapeField('Entradas Realizadas'), snapshot.ledger.totalIncome.toFixed(2)].join(';'));
   lines.push([escapeField('Extrato'), escapeField('Saídas Realizadas'), snapshot.ledger.totalExpense.toFixed(2)].join(';'));
   lines.push([escapeField('Extrato'), escapeField('Saldo Realizado'), snapshot.ledger.netBalance.toFixed(2)].join(';'));
+  if (snapshot.investments && snapshot.investments.totalCurrentValue > 0) {
+    lines.push([escapeField('Investimentos'), escapeField('Patrimônio Atual'), snapshot.investments.totalCurrentValue.toFixed(2)].join(';'));
+    lines.push([escapeField('Investimentos'), escapeField('Total Aportado'), snapshot.investments.totalInvested.toFixed(2)].join(';'));
+    lines.push([escapeField('Investimentos'), escapeField('Rentabilidade'), snapshot.investments.totalReturnAmount.toFixed(2)].join(';'));
+  }
   lines.push('');
 
   lines.push(
