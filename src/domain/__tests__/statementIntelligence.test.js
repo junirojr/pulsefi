@@ -61,6 +61,32 @@ describe('Smart Statement Intelligence', () => {
       suggestedCategory: 'Transporte',
       isKnownSubscription: false,
     });
+
+    expect(
+      enrichStatementDescription('Cookie Factory Santo Andre', 'Outros')
+        .suggestedCategory
+    ).toBe('Alimentação');
+    expect(
+      enrichStatementDescription('AUTO POSTO SHELL IPIRANGA', 'Outros')
+        .suggestedCategory
+    ).toBe('Transporte');
+    expect(
+      enrichStatementDescription('ENEL DISTRIBUICAO SP', 'Outros')
+        .suggestedCategory
+    ).toBe('Moradia');
+    expect(
+      enrichStatementDescription('MENSALIDADE FMU FACULDADE', 'Outros')
+        .suggestedCategory
+    ).toBe('Educação');
+    expect(
+      enrichStatementDescription('CINEMARK SHOPPING', 'Outros').suggestedCategory
+    ).toBe('Lazer');
+    expect(
+      enrichStatementDescription('Pagamento Fatura - JOAO', 'Outros')
+    ).toMatchObject({
+      cleanDescription: 'Pagamento de Fatura',
+      suggestedCategory: 'Cartão de Crédito',
+    });
   });
 
   it('detects unregistered subscriptions and rename suggestions while respecting existing & dismissed items', () => {
