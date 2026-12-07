@@ -97,6 +97,10 @@ describe('Smart Statement Intelligence', () => {
       enrichStatementDescription('APLICACAO CDB INTER INVEST', 'Outros')
         .suggestedCategory
     ).toBe('Investimentos');
+    expect(
+      enrichStatementDescription('Aplicacao RDB Nubank', 'Outros')
+        .suggestedCategory
+    ).toBe('Investimentos');
   });
 
   it('detects unregistered subscriptions and rename suggestions while respecting existing & dismissed items', () => {
