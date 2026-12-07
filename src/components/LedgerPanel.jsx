@@ -278,7 +278,7 @@ export function LedgerPanel({
                     onClick={() => onStandardizeNames(renameSuggestions)}
                     className="min-h-[32px] px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-semibold text-[11px] transition-colors shrink-0"
                   >
-                    Padronizar {renameSuggestions.length} nome(s)
+                    Padronizar e categorizar ({renameSuggestions.length})
                   </button>
                 )}
             </div>
