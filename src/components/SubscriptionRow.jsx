@@ -109,7 +109,7 @@ export function SubscriptionRow({
         </div>
 
         {/* Value, Due Date & Actions */}
-        <div className="flex items-center justify-between sm:justify-end gap-3.5 pt-2 sm:pt-0 border-t border-white/[0.05] sm:border-t-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-2 sm:gap-3.5 pt-2 sm:pt-0 border-t border-white/[0.05] sm:border-t-0">
           <div className="hidden sm:block text-right">
             <div className="text-xs font-semibold font-mono text-white tabular-nums">
               {formatCurrency(subscription.price, subscription.currency)}

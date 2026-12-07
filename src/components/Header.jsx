@@ -111,7 +111,7 @@ export function Header({
               title="Filtrar por workspace"
             >
               <span className={`w-2 h-2 rounded-full shrink-0 ${workspaceDotClass}`} />
-              <span className="font-medium truncate max-w-[78px] sm:max-w-none">
+              <span className="font-medium truncate max-w-[120px] sm:max-w-none">
                 {activeWorkspaceLabel}
               </span>
               <ChevronsUpDown
@@ -329,7 +329,19 @@ export function Header({
             className={`relative min-h-[38px] sm:h-8 px-2.5 rounded-lg border active:scale-[0.98] transition-all text-xs font-medium flex items-center gap-1.5 ${accountButtonClass}`}
           >
             <UserCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="max-w-[130px] truncate">{accountButtonLabel}</span>
+            {!cloudSession && (
+              <>
+                <span className="sm:hidden">Entrar</span>
+                <span className="hidden sm:inline max-w-[130px] truncate">
+                  {accountButtonLabel}
+                </span>
+              </>
+            )}
+            {cloudSession && (
+              <span className="max-w-[84px] sm:max-w-[130px] truncate">
+                {accountButtonLabel}
+              </span>
+            )}
             {cloudSession && (
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${syncDotClass}`}

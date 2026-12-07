@@ -543,15 +543,15 @@ export function DebtsPanel({
                       return (
                         <li
                           key={inst.id}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border text-xs ${resolveInstallmentRowClass(
+                          className={`flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-md border text-xs ${resolveInstallmentRowClass(
                             isThisMonth
                           )}`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono text-[11px] font-semibold text-neutral-300">
+                            <span className="font-mono text-[11px] font-semibold text-neutral-300 whitespace-nowrap shrink-0">
                               {inst.installmentNumber}/{inst.totalInstallments}
                             </span>
-                            <span className="text-[11px] text-neutral-400 font-mono">
+                            <span className="text-[11px] text-neutral-400 font-mono whitespace-nowrap shrink-0">
                               {formatShortDate(inst.dueDate)}
                             </span>
                             <InstallmentStatusBadge status={effectiveStatus} />
