@@ -207,9 +207,10 @@ export function CategorizationRulesModal({
                   type="text"
                   maxLength={120}
                   value={formState.pattern}
-                  onChange={(e) =>
-                    setFormState((prev) => ({ ...prev, pattern: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setFormState((prev) => ({ ...prev, pattern: e.target.value }));
+                    setErrorMessage('');
+                  }}
                   placeholder="Ex: UBER, IFOOD, PIX"
                   className="w-full min-h-[36px] bg-neutral-900 border border-white/10 rounded-lg px-3 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-emerald-500/60"
                 />
@@ -225,13 +226,14 @@ export function CategorizationRulesModal({
                 <select
                   id="rule-match-type-select"
                   value={formState.matchType}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setFormState((prev) => ({
                       ...prev,
                       matchType: e.target.value,
-                    }))
-                  }
-                  className="w-full min-h-[36px] bg-neutral-900 border border-white/10 rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-emerald-500/60"
+                    }));
+                    setErrorMessage('');
+                  }}
+                  className="w-full h-[36px] bg-neutral-900 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs leading-normal text-white focus:outline-none focus:border-emerald-500/60"
                 >
                   {MATCH_TYPES.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -254,12 +256,13 @@ export function CategorizationRulesModal({
                   list="rule-category-suggestions"
                   maxLength={80}
                   value={formState.category}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setFormState((prev) => ({
                       ...prev,
                       category: e.target.value,
-                    }))
-                  }
+                    }));
+                    setErrorMessage('');
+                  }}
                   placeholder="Ex: Transporte"
                   className="w-full min-h-[36px] bg-neutral-900 border border-white/10 rounded-lg px-3 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-emerald-500/60"
                 />
@@ -286,12 +289,13 @@ export function CategorizationRulesModal({
                     min={1}
                     max={10000}
                     value={formState.priority}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setFormState((prev) => ({
                         ...prev,
                         priority: e.target.value,
-                      }))
-                    }
+                      }));
+                      setErrorMessage('');
+                    }}
                     className="w-24 min-h-[34px] bg-neutral-900 border border-white/10 rounded-lg px-2.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500/60"
                   />
                 </div>

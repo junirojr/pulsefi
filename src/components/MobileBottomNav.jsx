@@ -18,19 +18,26 @@ const NAVIGATION_TABS = [
  * Mobile sticky bottom navigation bar and floating action button (FAB).
  * Destructive actions are intentionally excluded from primary navigation.
  */
-export function MobileBottomNav({ activeTab, onNavigate, onOpenAddModal }) {
+export function MobileBottomNav({
+  activeTab,
+  showAddFab = true,
+  onNavigate,
+  onOpenAddModal,
+}) {
   return (
     <>
-      <div className="fixed bottom-20 right-4 z-40 sm:hidden">
-        <button
-          type="button"
-          onClick={onOpenAddModal}
-          className="min-h-[48px] px-4 rounded-full bg-white text-neutral-950 font-semibold text-xs flex items-center gap-2 shadow-[0_4px_20px_rgba(0,0,0,0.7)] active:scale-95 transition-transform"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-          Nova Assinatura
-        </button>
-      </div>
+      {showAddFab && (
+        <div className="fixed bottom-20 right-4 z-40 sm:hidden">
+          <button
+            type="button"
+            onClick={onOpenAddModal}
+            className="min-h-[48px] px-4 rounded-full bg-white text-neutral-950 font-semibold text-xs flex items-center gap-2 shadow-[0_4px_20px_rgba(0,0,0,0.7)] active:scale-95 transition-transform"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+            Nova Assinatura
+          </button>
+        </div>
+      )}
 
       <nav
         aria-label="Principal"

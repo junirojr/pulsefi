@@ -122,9 +122,12 @@ export function MonthlyCashflowPanel({
                             />
                           )}
                         </div>
-                        <p className="text-[10px] text-neutral-500 truncate">
-                          {income.fundingSource} • {formatShortDate(income.expectedDate)} •{' '}
-                          <span className={resolveIncomeStatusTextClass(isReceived)}>
+                        <p className="text-[10px] text-neutral-500 flex flex-wrap items-center gap-x-1">
+                          <span className="truncate max-w-[110px] sm:max-w-none">{income.fundingSource}</span>
+                          <span>•</span>
+                          <span className="whitespace-nowrap">{formatShortDate(income.expectedDate)}</span>
+                          <span>•</span>
+                          <span className={`whitespace-nowrap ${resolveIncomeStatusTextClass(isReceived)}`}>
                             {resolveIncomeStatusLabel(isReceived)}
                           </span>
                         </p>
@@ -232,9 +235,12 @@ export function MonthlyCashflowPanel({
                             />
                           )}
                         </div>
-                        <p className="text-[10px] text-neutral-500 truncate">
-                          {bill.category} • {formatShortDate(bill.dueDate)} •{' '}
-                          <span className={resolveBillStatusTextClass(bill.effectiveStatus)}>
+                        <p className="text-[10px] text-neutral-500 flex flex-wrap items-center gap-x-1">
+                          <span className="truncate max-w-[110px] sm:max-w-none">{bill.category}</span>
+                          <span>•</span>
+                          <span className="whitespace-nowrap">{formatShortDate(bill.dueDate)}</span>
+                          <span>•</span>
+                          <span className={`whitespace-nowrap ${resolveBillStatusTextClass(bill.effectiveStatus)}`}>
                             {resolveBillStatusLabel(bill.effectiveStatus)}
                           </span>
                         </p>

@@ -174,7 +174,7 @@ export function Header({
           </button>
 
           {/* USD/BRL Exchange Rate Popover */}
-          <div ref={usdPopoverRef} className="relative">
+          <div ref={usdPopoverRef} className="relative hidden sm:block">
             <button
               type="button"
               aria-haspopup="dialog"

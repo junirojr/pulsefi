@@ -182,8 +182,8 @@ export function SubscriptionRow({
 function DueStatusBadge({ dueDate, daysUntil }) {
   if (daysUntil < 0) {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/20 text-[11px] font-medium text-rose-400">
-        <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/20 text-[11px] font-medium text-rose-400 whitespace-nowrap shrink-0">
+        <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" />
         Vencida há {Math.abs(daysUntil)}d
       </span>
     );
@@ -192,16 +192,16 @@ function DueStatusBadge({ dueDate, daysUntil }) {
   if (daysUntil <= 7) {
     const upcomingLabel = resolveUpcomingDueBadgeLabel(daysUntil);
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/25 text-[11px] font-medium text-amber-400">
-        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/25 text-[11px] font-medium text-amber-400 whitespace-nowrap shrink-0">
+        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
         {upcomingLabel}
       </span>
     );
   }
 
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.04] text-[11px] text-neutral-400">
-      <span className="w-1.5 h-1.5 rounded-full bg-neutral-500" />
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.04] text-[11px] text-neutral-400 whitespace-nowrap shrink-0">
+      <span className="w-1.5 h-1.5 rounded-full bg-neutral-500 shrink-0" />
       {formatShortDate(dueDate)}
     </span>
   );
