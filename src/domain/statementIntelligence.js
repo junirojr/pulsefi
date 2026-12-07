@@ -258,13 +258,16 @@ export function cleanBankDescription(rawDescription) {
   const original = String(rawDescription || '').trim();
   if (!original) return '';
 
-  // 1. Pix patterns: Pix enviado: "Cp :10573521-Conrado Pereira Ribeiro"
+  // 1. Pix patterns: Pix enviado: "Cp :10573521-Conrado Pereira Ribeiro" or already-cleaned "Pix Recebido — ..."
   const pixMatch = original.match(
-    /pix\s+(enviado|recebido|transf(?:erencia)?)\s*[:-]?\s*"?(?:cp\s*:\s*\d+\s*[-–—]\s*)?([^"]+)"?/i
+    /pix\s+(enviado|recebido|transf(?:erencia)?)\s*[\s:–—-]*\s*"?(?:cp\s*:\s*\d+\s*[-–—]\s*)?([^"]+)"?/i
   );
   if (pixMatch) {
     const directionWord = pixMatch[1].toLowerCase();
-    const counterparty = formatCleanTitle(pixMatch[2]);
+    const rawCounterparty = String(pixMatch[2] || '')
+      .replace(/^[\s:–—-]+|[\s:–—-]+$/g, '')
+      .trim();
+    const counterparty = formatCleanTitle(rawCounterparty);
     if (counterparty) {
       if (directionWord.startsWith('receb')) {
         return `Pix Recebido — ${counterparty}`;
