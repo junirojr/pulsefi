@@ -129,7 +129,7 @@ export function StatementImportModal({
                 id="statement-import-modal-title"
                 className="text-sm font-semibold text-white tracking-tight"
               >
-                Importar Extrato (.CSV / .XLSX)
+                Importar Extrato (.CSV / .XLSX / .OFX / .PDF)
               </h2>
               <p className="text-[11px] text-neutral-400 mt-0.5">
                 Processamento 100% local no navegador com deduplicação automática
@@ -153,14 +153,14 @@ export function StatementImportModal({
               {resolveFileLabel(fileName)}
             </p>
             <p className="text-[11px] text-neutral-400 mt-0.5">
-              Suporta extratos de bancos ou faturas em .csv ou .xlsx (até 5 MB)
+              Suporta extratos de bancos ou faturas em .csv, .xlsx, .ofx ou .pdf (até 10 MB)
             </p>
           </div>
           <input
             ref={fileInputRef}
             id="statement-file-input"
             type="file"
-            accept=".csv,.xlsx,.txt"
+            accept=".csv,.xlsx,.ofx,.pdf,.txt"
             onChange={handleFileChange}
             className="hidden"
           />

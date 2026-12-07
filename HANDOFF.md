@@ -69,7 +69,7 @@ A **Onda 5 está concluída, testada (`60/60` Vitest + E2E completo Core + Ondas
   - Regras automáticas (`src/domain/categorizationRules.js`, `src/services/categorizationRulesService.js`, `src/hooks/useCategorizationRules.js`, `CategorizationRulesModal.jsx`) aplicadas na importação de planilhas (`StatementImportModal.jsx`) e em lote nas transações em `Outros` no Extrato (`recategorizeTransactionsBatch` em `useLedger.js`).
   - Relatório mensal exportável (`src/domain/monthlyReport.js`, `src/services/monthlyReportService.js`, `MonthlyReportModal.jsx`, `@media print` em `src/index.css`) com exportação CSV protegida contra CSV Injection e impressão/PDF client-side.
   - Recorrência inteligente (`src/domain/recurrenceDetection.js`) detectando lançamentos mensais repetidos no Extrato com ação de 1 clique para criar conta fixa ou receita recorrente sem duplicação, e 8 testes em `src/domain/__tests__/wave5.test.js`.
-  - **QA `.xlsx` concluído (PR #20):** parser `.xlsx` corrigido para `read-excel-file` v9 (`readSheet` + normalização UTC de datas), navegação mensal adicionada ao estado vazio da `Sobra Prevista` e ao `Extrato`, com troca automática para o mês importado.
+  - **Importação expandida (`.csv`, `.xlsx`, `.ofx`, `.pdf`):** parser OFX (SGML/XML) puro + extração client-side de extratos PDF (`pdfjs-dist` lazy-loaded com worker local em `worker-src 'self'`), deduplicação por `import_hash` e `64/64` testes Vitest.
 
 ---
 

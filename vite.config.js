@@ -29,6 +29,7 @@ function buildProductionCsp(env) {
     "object-src 'none'",
     "form-action 'self'",
     "script-src 'self'",
+    "worker-src 'self'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob:",

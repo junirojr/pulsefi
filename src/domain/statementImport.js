@@ -58,6 +58,70 @@ export function parseCsvText(rawText) {
 }
 
 /**
+ * Parses an OFX 1.x (SGML) or OFX 2.x (XML) bank statement string into { headers, rows }.
+ */
+export function parseOfxText(rawText) {
+  if (typeof rawText !== 'string') {
+    return { headers: [], rows: [] };
+  }
+
+  const cleanText = rawText.replace(/^\uFEFF/, '');
+  const blockRegex = /<STMTTRN>([\s\S]*?)(?:<\/STMTTRN>|(?=<STMTTRN>)|<\/BANKTRANLIST>|$)/gi;
+  const rows = [];
+  let match = blockRegex.exec(cleanText);
+
+  while (match) {
+    const block = match[1] || '';
+    const parsedRow = parseSingleOfxBlock(block);
+    if (parsedRow) {
+      rows.push(parsedRow);
+    }
+    match = blockRegex.exec(cleanText);
+  }
+
+  if (rows.length === 0) {
+    return { headers: [], rows: [] };
+  }
+
+  return {
+    headers: ['Data', 'Descrição', 'Valor', 'Tipo'],
+    rows,
+  };
+}
+
+/**
+ * Extracts financial statement rows from plain text lines recovered from a PDF.
+ * Supports Brazilian bank/credit-card formats (DD/MM/YYYY, DD/MM, DD MMM, R$, D/C).
+ */
+export function parsePdfStatementLines(lines, referenceYear = 2026) {
+  if (!Array.isArray(lines) || lines.length === 0) {
+    return { headers: [], rows: [] };
+  }
+
+  const inferredYear = inferStatementYear(lines, referenceYear);
+  const rows = [];
+
+  for (const rawLine of lines) {
+    const line = String(rawLine || '').replace(/\s+/g, ' ').trim();
+    if (!line || isPdfSummaryNoiseLine(line)) continue;
+
+    const extracted = parseSinglePdfStatementLine(line, inferredYear);
+    if (extracted) {
+      rows.push(extracted);
+    }
+  }
+
+  if (rows.length === 0) {
+    return { headers: [], rows: [] };
+  }
+
+  return {
+    headers: ['Data', 'Descrição', 'Valor'],
+    rows,
+  };
+}
+
+/**
  * Auto-detects column indices from spreadsheet headers in PT-BR or EN.
  */
 export function detectColumnMapping(headers) {
@@ -493,4 +557,192 @@ function fnv1aHex(input, seed) {
 
 function roundMoney(value) {
   return Math.round(value * 100) / 100;
+}
+
+const OFX_CREDIT_TYPES = new Set(['CREDIT', 'DEP', 'DIRECTDEP', 'INT', 'DIV']);
+const PT_BR_MONTH_MAP = {
+  jan: 1,
+  fev: 2,
+  mar: 3,
+  abr: 4,
+  mai: 5,
+  jun: 6,
+  jul: 7,
+  ago: 8,
+  set: 9,
+  out: 10,
+  nov: 11,
+  dez: 12,
+};
+const PDF_SUMMARY_NOISE_PATTERN =
+  /^(saldo\s+(anterior|final|do\s+dia|atual|disponivel|bloqueado)|total\s+(da\s+fatura|de\s+despesas|de\s+entradas|de\s+saidas|geral|a\s+pagar)|subtotal|pagamento\s+minimo|limite\s+(total|disponivel))/i;
+
+function parseSingleOfxBlock(block) {
+  const rawDate = extractOfxTagValue(block, 'DTPOSTED');
+  const rawAmount = extractOfxTagValue(block, 'TRNAMT');
+  const rawMemo = decodeXmlEntities(extractOfxTagValue(block, 'MEMO'));
+  const rawName = decodeXmlEntities(extractOfxTagValue(block, 'NAME'));
+  const rawType = extractOfxTagValue(block, 'TRNTYPE').toUpperCase();
+
+  const isoDate = parseOfxDate(rawDate);
+  const signedAmount = parseFlexibleAmount(rawAmount);
+  const description = resolveOfxDescription(rawName, rawMemo);
+
+  if (!isoDate || signedAmount === null || !description) {
+    return null;
+  }
+
+  const typeLabel = resolveOfxTypeLabel(rawType, signedAmount);
+  return [isoDate, description, signedAmount, typeLabel];
+}
+
+function extractOfxTagValue(block, tagName) {
+  const regex = new RegExp(`<${tagName}>\\s*([^<\\r\\n]+)`, 'i');
+  const match = block.match(regex);
+  if (!match) return '';
+  return String(match[1] || '').trim();
+}
+
+function parseOfxDate(rawDate) {
+  const digits = String(rawDate || '').replace(/\D/g, '');
+  if (digits.length < 8) return null;
+  const candidate = `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(
+    6,
+    8
+  )}`;
+  if (!isValidIsoDate(candidate)) return null;
+  return candidate;
+}
+
+function resolveOfxDescription(name, memo) {
+  if (name && memo && name.toLowerCase() !== memo.toLowerCase()) {
+    if (memo.toLowerCase().includes(name.toLowerCase())) return memo;
+    return `${name} — ${memo}`;
+  }
+  return memo || name || '';
+}
+
+function resolveOfxTypeLabel(rawType, signedAmount) {
+  if (signedAmount > 0) return 'Entrada';
+  if (signedAmount < 0) return 'Saída';
+  if (OFX_CREDIT_TYPES.has(rawType)) return 'Entrada';
+  return 'Saída';
+}
+
+function decodeXmlEntities(text) {
+  return String(text || '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .trim();
+}
+
+function inferStatementYear(lines, fallbackYear) {
+  for (const rawLine of lines) {
+    const line = String(rawLine || '');
+    const fullDateMatch = line.match(/\b\d{1,2}[/.-]\d{1,2}[/.-](20\d{2})\b/);
+    if (fullDateMatch) return Number(fullDateMatch[1]);
+    const yearMatch = line.match(/\b(20\d{2})\b/);
+    if (yearMatch) return Number(yearMatch[1]);
+  }
+  return fallbackYear;
+}
+
+function isPdfSummaryNoiseLine(line) {
+  const folded = line
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return PDF_SUMMARY_NOISE_PATTERN.test(folded);
+}
+
+function parseSinglePdfStatementLine(line, inferredYear) {
+  const dateMatch = matchLeadingPdfDate(line, inferredYear);
+  if (!dateMatch) return null;
+
+  const afterDate = line.slice(dateMatch.endIndex).trim();
+  if (!afterDate) return null;
+
+  const amountMatch = matchTrailingPdfAmount(afterDate);
+  if (!amountMatch) return null;
+
+  const description = afterDate
+    .slice(0, amountMatch.startIndex)
+    .replace(/^[-–—•|:\s]+/, '')
+    .replace(/[-–—•|:\s]+$/, '')
+    .trim();
+
+  if (!description || description.length < 2) return null;
+  return [dateMatch.isoDate, description, amountMatch.signedAmount];
+}
+
+function matchLeadingPdfDate(line, inferredYear) {
+  const isoMatch = line.match(/^(\d{4}-\d{2}-\d{2})\b/);
+  if (isoMatch && isValidIsoDate(isoMatch[1])) {
+    return { isoDate: isoMatch[1], endIndex: isoMatch[0].length };
+  }
+
+  const fullBrMatch = line.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/);
+  if (fullBrMatch) {
+    const isoDate = parseFlexibleDate(fullBrMatch[0]);
+    if (isoDate) return { isoDate, endIndex: fullBrMatch[0].length };
+  }
+
+  const shortBrMatch = line.match(/^(\d{1,2})\/(\d{1,2})\b/);
+  if (shortBrMatch) {
+    const day = String(Number(shortBrMatch[1])).padStart(2, '0');
+    const month = String(Number(shortBrMatch[2])).padStart(2, '0');
+    const candidate = `${inferredYear}-${month}-${day}`;
+    if (isValidIsoDate(candidate)) {
+      return { isoDate: candidate, endIndex: shortBrMatch[0].length };
+    }
+  }
+
+  const textMonthMatch = line.match(
+    /^(\d{1,2})\s+(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)(?:\.?)(?:\s+(20\d{2}))?\b/i
+  );
+  if (textMonthMatch) {
+    const day = String(Number(textMonthMatch[1])).padStart(2, '0');
+    const monthNum = PT_BR_MONTH_MAP[textMonthMatch[2].toLowerCase()];
+    const year = resolveMatchedYear(textMonthMatch[3], inferredYear);
+    if (monthNum) {
+      const candidate = `${year}-${String(monthNum).padStart(2, '0')}-${day}`;
+      if (isValidIsoDate(candidate)) {
+        return { isoDate: candidate, endIndex: textMonthMatch[0].length };
+      }
+    }
+  }
+
+  return null;
+}
+
+function matchTrailingPdfAmount(text) {
+  const regex =
+    /(?:R\$\s*)?([+-]?\s*(?:\(\s*)?(?:\d{1,3}(?:\.\d{3})*|\d+),\d{2}(?:\s*\))?)(?:\s*([DC]))?$/i;
+  const match = text.match(regex);
+  if (!match) return null;
+
+  const rawNumeric = match[1].replace(/\s+/g, '');
+  let signedAmount = parseFlexibleAmount(rawNumeric);
+  if (signedAmount === null) return null;
+
+  const dcFlag = String(match[2] || '').toUpperCase();
+  if (dcFlag === 'D' && signedAmount > 0) {
+    signedAmount = -signedAmount;
+  }
+  if (dcFlag === 'C' && signedAmount < 0) {
+    signedAmount = Math.abs(signedAmount);
+  }
+
+  return {
+    signedAmount,
+    startIndex: match.index,
+  };
+}
+
+function resolveMatchedYear(rawYear, fallbackYear) {
+  if (rawYear) return Number(rawYear);
+  return fallbackYear;
 }
