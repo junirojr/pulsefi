@@ -293,6 +293,45 @@ describe('Wave 5 — Smart recurrence detection', () => {
     expect(suggestions[1].description).toBe('Salário');
     expect(suggestions[1].type).toBe('income');
     expect(suggestions[1].dueDate).toBe('2026-12-05');
+
+    const afterDismiss = detectRecurringSuggestions({
+      selectedMonth: '2026-12',
+      payableBills: [{ id: 'b1', name: 'Aluguel' }],
+      expectedIncomes: [],
+      dismissedIds: [suggestions[0].id],
+      transactions: [
+        {
+          id: '1',
+          type: 'expense',
+          description: 'Internet Fibra',
+          amount: 119.9,
+          occurredDate: '2026-10-15',
+        },
+        {
+          id: '2',
+          type: 'expense',
+          description: 'Internet Fibra',
+          amount: 119.9,
+          occurredDate: '2026-11-15',
+        },
+        {
+          id: '5',
+          type: 'income',
+          description: 'Salário',
+          amount: 5200,
+          occurredDate: '2026-10-05',
+        },
+        {
+          id: '6',
+          type: 'income',
+          description: 'Salário',
+          amount: 5200,
+          occurredDate: '2026-11-05',
+        },
+      ],
+    });
+    expect(afterDismiss).toHaveLength(1);
+    expect(afterDismiss[0].description).toBe('Salário');
   });
 
   it('ignores single-month repeats, volatile amounts (>25%), and already-linked transactions', () => {

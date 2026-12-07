@@ -8,12 +8,14 @@ export function detectRecurringSuggestions({
   transactions = [],
   payableBills = [],
   expectedIncomes = [],
+  dismissedIds = [],
   selectedMonth,
 }) {
   if (!Array.isArray(transactions) || transactions.length < 2) {
     return [];
   }
 
+  const dismissedSet = buildDismissedSet(dismissedIds);
   const existingExpenseNames = buildExistingNameSet(payableBills);
   const existingIncomeNames = buildExistingNameSet(expectedIncomes);
   const groups = groupUnlinkedTransactions(transactions);
@@ -41,8 +43,11 @@ export function detectRecurringSuggestions({
       amounts.reduce((sum, val) => sum + val, 0) / amounts.length
     );
 
+    const suggestionId = `rec_${group.type}_${group.normalizedDescription}`;
+    if (dismissedSet.has(suggestionId)) continue;
+
     suggestions.push({
-      id: `rec_${group.type}_${group.normalizedDescription}`,
+      id: suggestionId,
       type: group.type,
       description: latestItem.description,
       normalizedKey: group.normalizedDescription,
@@ -183,4 +188,10 @@ function roundMoney(value) {
 function resolveTransactionType(rawType) {
   if (rawType === 'income') return 'income';
   return 'expense';
+}
+
+function buildDismissedSet(dismissedIds) {
+  if (dismissedIds instanceof Set) return dismissedIds;
+  if (Array.isArray(dismissedIds)) return new Set(dismissedIds);
+  return new Set();
 }
