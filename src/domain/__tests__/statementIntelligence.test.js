@@ -87,6 +87,16 @@ describe('Smart Statement Intelligence', () => {
       cleanDescription: 'Pagamento de Fatura',
       suggestedCategory: 'Cartão de Crédito',
     });
+    expect(
+      enrichStatementDescription('ZUL+ ESTACIONAMENTO', 'Outros').suggestedCategory
+    ).toBe('Transporte');
+    expect(
+      enrichStatementDescription('CONNECT CAR PEDAGIO', 'Outros').suggestedCategory
+    ).toBe('Transporte');
+    expect(
+      enrichStatementDescription('APLICACAO CDB INTER INVEST', 'Outros')
+        .suggestedCategory
+    ).toBe('Investimentos');
   });
 
   it('detects unregistered subscriptions and rename suggestions while respecting existing & dismissed items', () => {

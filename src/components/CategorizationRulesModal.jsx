@@ -64,6 +64,7 @@ export function CategorizationRulesModal({
       'Transporte',
       'Alimentação',
       'Moradia',
+      'Investimentos',
       'Renda',
       'Saúde',
       'Lazer',
