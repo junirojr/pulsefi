@@ -127,10 +127,10 @@ export function MonthlyReportModal({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
-                      <th className="py-2 px-3">Categoria</th>
-                      <th className="py-2 px-3 text-right">Previsto</th>
-                      <th className="py-2 px-3 text-right">Realizado</th>
-                      <th className="py-2 px-3 text-right">Diferença</th>
+                      <th className="py-2 px-3 whitespace-nowrap">Categoria</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">Previsto</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">Realizado</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">Diferença</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -174,10 +174,10 @@ export function MonthlyReportModal({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
-                      <th className="py-2 px-3">Pessoa</th>
-                      <th className="py-2 px-3 text-right">Eu devo</th>
-                      <th className="py-2 px-3 text-right">Me devem</th>
-                      <th className="py-2 px-3 text-right">Saldo Líquido</th>
+                      <th className="py-2 px-3 whitespace-nowrap">Pessoa</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">Eu devo</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">Me devem</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">Saldo Líquido</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -220,11 +220,11 @@ export function MonthlyReportModal({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-white/[0.08] text-[11px] text-neutral-400">
-                      <th className="py-2 px-3">Meta</th>
-                      <th className="py-2 px-3">Tipo</th>
-                      <th className="py-2 px-3 text-right">Guardado</th>
-                      <th className="py-2 px-3 text-right">Alvo</th>
-                      <th className="py-2 px-3 text-right">Progresso</th>
+                      <th className="py-2 px-3 whitespace-nowrap">Meta</th>
+                      <th className="py-2 px-3 whitespace-nowrap">Tipo</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">Guardado</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">Alvo</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">Progresso</th>
                     </tr>
                   </thead>
                   <tbody>

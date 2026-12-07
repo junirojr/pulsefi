@@ -244,13 +244,13 @@ export function BillingCalendarCard({
               {hasEvents && (
                 <div className="w-full overflow-hidden space-y-0.5">
                   {dayEntry.incomeTotalBrl > 0 && (
-                    <p className="text-[10px] font-mono font-semibold text-sky-300 truncate">
-                      +{formatCurrency(dayEntry.incomeTotalBrl)}
+                    <p className="text-[10px] font-mono font-semibold text-sky-300 whitespace-nowrap truncate">
+                      +{formatCompactCalendarAmount(dayEntry.incomeTotalBrl)}
                     </p>
                   )}
                   {dayEntry.expenseTotalBrl > 0 && (
-                    <p className="text-[10px] font-mono font-semibold text-emerald-300 truncate">
-                      -{formatCurrency(dayEntry.expenseTotalBrl)}
+                    <p className="text-[10px] font-mono font-semibold text-emerald-300 whitespace-nowrap truncate">
+                      -{formatCompactCalendarAmount(dayEntry.expenseTotalBrl)}
                     </p>
                   )}
                 </div>
@@ -488,4 +488,12 @@ function resolveEventAmountClass(kind) {
 function formatEventAmount(kind, amountBrl) {
   if (kind === 'income') return `+${formatCurrency(amountBrl)}`;
   return `-${formatCurrency(amountBrl)}`;
+}
+
+function formatCompactCalendarAmount(amountBrl) {
+  const absolute = Math.abs(Number(amountBrl) || 0);
+  if (absolute >= 1000) {
+    return `${(absolute / 1000).toFixed(1).replace('.', ',')}k`;
+  }
+  return Math.round(absolute).toString();
 }

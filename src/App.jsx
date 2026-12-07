@@ -948,7 +948,7 @@ export default function App() {
         onOpenCloudModal={(tab) => setCloudModalState({ isOpen: true, tab })}
       />
 
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-28 lg:pb-12">
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-36 sm:pb-24 lg:pb-12">
         {showWelcomeHero && (
           <WelcomeHeroChecklist
             usdRate={usdRate}
@@ -1361,6 +1361,7 @@ export default function App() {
 
       <MobileBottomNav
         activeTab={activeMobileTab}
+        showAddFab={plansViewMode === 'list'}
         onNavigate={handleMobileNav}
         onOpenAddModal={handleOpenAddModal}
       />

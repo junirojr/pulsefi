@@ -33,8 +33,15 @@ export async function parseStatementSpreadsheetFile(selectedFile) {
 }
 
 async function parseXlsxSpreadsheet(selectedFile) {
-  const readXlsxModule = await import('read-excel-file/browser');
-  const matrix = await extractFirstSheetMatrix(readXlsxModule, selectedFile);
+  let matrix;
+  try {
+    const readXlsxModule = await import('read-excel-file/browser');
+    matrix = await extractFirstSheetMatrix(readXlsxModule, selectedFile);
+  } catch {
+    throw new Error(
+      'Arquivo .xlsx inválido ou corrompido. Verifique se é uma planilha Excel válida.'
+    );
+  }
   const nonEmptyRows = matrix
     .filter(
       (row) => Array.isArray(row) && row.some((cell) => cell !== null && cell !== '')
