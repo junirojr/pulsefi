@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   CreditCard,
   Plus,
@@ -6,12 +6,13 @@ import {
   Trash2,
   CalendarClock,
   AlertTriangle,
+  Layers,
 } from 'lucide-react';
 import { formatCurrency } from '../domain/formatters';
 
 /**
  * Displays registered credit cards with current statement cycle usage,
- * available limit, closing/due dates, and quick edit/delete actions.
+ * available limit, closing/due dates, installment purchases, and quick actions.
  */
 export function CreditCardsPanel({
   cards,
@@ -20,7 +21,34 @@ export function CreditCardsPanel({
   onAddCard,
   onEditCard,
   onDeleteCard,
+  onAddCardInstallment,
+  onDeleteCardInstallment,
 }) {
+  const [installmentCardId, setInstallmentCardId] = useState(null);
+  const [purchaseDesc, setPurchaseDesc] = useState('');
+  const [purchaseTotal, setPurchaseTotal] = useState('');
+  const [purchaseCount, setPurchaseCount] = useState('6');
+
+  const handleInstallmentSubmit = (event, cardId) => {
+    event.preventDefault();
+    const parsedTotal = parseFloat(String(purchaseTotal).replace(',', '.'));
+    if (!purchaseDesc.trim() || !Number.isFinite(parsedTotal) || parsedTotal <= 0) {
+      return;
+    }
+    if (onAddCardInstallment) {
+      onAddCardInstallment({
+        cardId,
+        description: purchaseDesc.trim(),
+        totalAmount: parsedTotal,
+        installmentsCount: Number(purchaseCount) || 2,
+        firstBillingMonth: selectedMonth,
+      });
+    }
+    setPurchaseDesc('');
+    setPurchaseTotal('');
+    setPurchaseCount('6');
+    setInstallmentCardId(null);
+  };
   return (
     <div className="space-y-4">
       <div className="bg-neutral-900/60 border border-white/[0.06] rounded-xl p-4 sm:p-5">
@@ -180,9 +208,106 @@ export function CreditCardsPanel({
                   </span>
                   <span>
                     {summary?.ledgerMatchCount || 0} lançamentos •{' '}
-                    {summary?.subscriptionsCount || 0} assinaturas
+                    {summary?.subscriptionsCount || 0} assinaturas •{' '}
+                    {summary?.installmentsCount || 0} parceladas
                   </span>
                 </div>
+
+                {summary?.activeInstallments?.length > 0 && (
+                  <div className="pt-2 border-t border-white/[0.05] space-y-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 flex items-center gap-1">
+                      <Layers className="w-3 h-3" aria-hidden="true" />
+                      Parcelas nesta fatura
+                    </p>
+                    {summary.activeInstallments.map((slice) => (
+                      <div
+                        key={slice.purchaseId}
+                        className="flex items-center justify-between gap-2 text-[11px] bg-neutral-950/50 px-2.5 py-1.5 rounded-md"
+                      >
+                        <span className="text-neutral-200 truncate">
+                          {slice.description}{' '}
+                          <span className="text-neutral-500">
+                            ({slice.installmentNumber}/{slice.installmentsCount})
+                          </span>
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="font-mono text-amber-300">
+                            {formatCurrency(slice.amount)}
+                          </span>
+                          {onDeleteCardInstallment && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteCardInstallment(slice.purchaseId)}
+                              aria-label={`Remover parcelamento ${slice.description}`}
+                              className="p-0.5 text-neutral-500 hover:text-rose-400"
+                            >
+                              <Trash2 className="w-3 h-3" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {onAddCardInstallment && (
+                  <div className="pt-2 border-t border-white/[0.05]">
+                    {installmentCardId !== card.id && (
+                      <button
+                        type="button"
+                        onClick={() => setInstallmentCardId(card.id)}
+                        className="text-[11px] text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1 font-medium"
+                      >
+                        <Plus className="w-3 h-3" aria-hidden="true" />
+                        Adicionar compra parcelada neste cartão
+                      </button>
+                    )}
+
+                    {installmentCardId === card.id && (
+                      <form
+                        onSubmit={(event) => handleInstallmentSubmit(event, card.id)}
+                        className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1"
+                      >
+                        <input
+                          type="text"
+                          required
+                          value={purchaseDesc}
+                          onChange={(event) => setPurchaseDesc(event.target.value)}
+                          placeholder="Descrição (ex: Notebook)"
+                          className="sm:col-span-2 bg-neutral-950 border border-white/10 rounded-md px-2 py-1 text-xs text-white"
+                        />
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="1"
+                          required
+                          value={purchaseTotal}
+                          onChange={(event) => setPurchaseTotal(event.target.value)}
+                          placeholder="Valor total"
+                          className="bg-neutral-950 border border-white/10 rounded-md px-2 py-1 text-xs text-white font-mono"
+                        />
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min="2"
+                            max="48"
+                            required
+                            value={purchaseCount}
+                            onChange={(event) => setPurchaseCount(event.target.value)}
+                            title="Número de parcelas"
+                            className="w-14 bg-neutral-950 border border-white/10 rounded-md px-2 py-1 text-xs text-white font-mono"
+                          />
+                          <button
+                            type="submit"
+                            className="flex-1 py-1 px-2 rounded-md bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-semibold text-xs"
+                          >
+                            OK
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

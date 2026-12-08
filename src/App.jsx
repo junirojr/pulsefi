@@ -50,6 +50,8 @@ import {
   buildLedgerCategoryDistribution,
   calculateConsolidatedKpis,
 } from './domain/consolidatedDashboard';
+import { findReconciliationMatches } from './domain/reconciliation';
+import { calculateMonthOverMonthComparison } from './domain/monthlyComparison';
 import { formatCurrency, formatRateBR, formatShortDate } from './domain/formatters';
 import {
   exportBackupToJson,
@@ -82,6 +84,7 @@ import { usePrivacyMode } from './hooks/usePrivacyMode';
 import { useSyncStatus } from './hooks/useSyncStatus';
 import { useCreditCards } from './hooks/useCreditCards';
 import { useCategoryBudgets } from './hooks/useCategoryBudgets';
+import { useWave9State } from './hooks/useWave9State';
 import { Header } from './components/Header';
 import { FinancialSummaryCard } from './components/FinancialSummaryCard';
 import { UpcomingBillsCard } from './components/UpcomingBillsCard';
@@ -149,6 +152,36 @@ const CreditCardModal = lazy(() =>
 const CategoryBudgetsCard = lazy(() =>
   import('./components/CategoryBudgetsCard').then((mod) => ({
     default: mod.CategoryBudgetsCard,
+  }))
+);
+const BankAccountsCard = lazy(() =>
+  import('./components/BankAccountsCard').then((mod) => ({
+    default: mod.BankAccountsCard,
+  }))
+);
+const EmergencyFundCard = lazy(() =>
+  import('./components/EmergencyFundCard').then((mod) => ({
+    default: mod.EmergencyFundCard,
+  }))
+);
+const MonthlyComparisonCard = lazy(() =>
+  import('./components/MonthlyComparisonCard').then((mod) => ({
+    default: mod.MonthlyComparisonCard,
+  }))
+);
+const ReconciliationCard = lazy(() =>
+  import('./components/ReconciliationCard').then((mod) => ({
+    default: mod.ReconciliationCard,
+  }))
+);
+const SharedExpensesCard = lazy(() =>
+  import('./components/SharedExpensesCard').then((mod) => ({
+    default: mod.SharedExpensesCard,
+  }))
+);
+const QuickTextEntryBar = lazy(() =>
+  import('./components/QuickTextEntryBar').then((mod) => ({
+    default: mod.QuickTextEntryBar,
   }))
 );
 const DebtsPanel = lazy(() => import('./components/DebtsPanel'));
@@ -522,6 +555,12 @@ export default function App() {
     [ledger.transactions, cashflow.selectedMonth]
   );
 
+  const wave9 = useWave9State({
+    session: cloudAuth.session,
+    cloudConfig: cloudAuth.cloudConfig,
+    selectedMonth: cashflow.selectedMonth,
+  });
+
   const consolidatedKpis = useMemo(
     () =>
       calculateConsolidatedKpis({
@@ -533,6 +572,8 @@ export default function App() {
         debtInstallments: debtsState.debtInstallments,
         investments: investmentsState.investments,
         ledgerMetrics: selectedMonthLedgerMetrics,
+        bankCashBalance: wave9.bankAccountsSummary.totalBalance,
+        liquidBankCash: wave9.bankAccountsSummary.liquidEmergencyCash,
       }),
     [
       cashflow.surplusSummary,
@@ -543,6 +584,8 @@ export default function App() {
       debtsState.debtInstallments,
       investmentsState.investments,
       selectedMonthLedgerMetrics,
+      wave9.bankAccountsSummary.totalBalance,
+      wave9.bankAccountsSummary.liquidEmergencyCash,
     ]
   );
 
@@ -583,8 +626,55 @@ export default function App() {
     selectedMonth: cashflow.selectedMonth,
     transactions: ledger.transactions,
     subscriptions: workspaceSubscriptions,
+    cardInstallments: wave9.cardInstallments,
     usdRate,
   });
+
+  const monthComparison = useMemo(
+    () =>
+      calculateMonthOverMonthComparison({
+        transactions: ledger.transactions,
+        selectedMonth: cashflow.selectedMonth,
+      }),
+    [ledger.transactions, cashflow.selectedMonth]
+  );
+
+  const reconciliationMatches = useMemo(
+    () =>
+      findReconciliationMatches({
+        transactions: ledger.transactions,
+        payableBills: cashflow.payableBills,
+        debts: debtsState.debts,
+        debtInstallments: debtsState.debtInstallments,
+        selectedMonth: cashflow.selectedMonth,
+      }),
+    [
+      ledger.transactions,
+      cashflow.payableBills,
+      debtsState.debts,
+      debtsState.debtInstallments,
+      cashflow.selectedMonth,
+    ]
+  );
+
+  const handleReconcileMatch = useCallback(
+    (match) => {
+      if (match.targetKind === 'bill') {
+        cashflow.toggleBillPaid(match.bill, match.transaction.id);
+        showToast(`Conta "${match.targetLabel}" conciliada e marcada como paga!`);
+        return;
+      }
+      if (match.targetKind === 'installment') {
+        debtsState.toggleInstallmentPaid(
+          match.installment,
+          match.transaction.id,
+          match.transaction.occurredDate
+        );
+        showToast(`Parcela "${match.targetLabel}" conciliada e quitada!`);
+      }
+    },
+    [cashflow, debtsState, showToast]
+  );
 
   const categoryBudgetsState = useCategoryBudgets({
     session: cloudAuth.session,
@@ -1445,6 +1535,36 @@ export default function App() {
                   />
                 </Suspense>
 
+                <Suspense fallback={null}>
+                  <EmergencyFundCard
+                    bankAccounts={wave9.bankAccounts}
+                    investments={investmentsState.investments}
+                    transactions={ledger.transactions}
+                    payableBills={cashflow.payableBills}
+                    monthlySubscriptionsBrl={metrics.monthlyTotal}
+                    selectedMonth={cashflow.selectedMonth}
+                  />
+                </Suspense>
+
+                <Suspense fallback={null}>
+                  <BankAccountsCard
+                    accounts={wave9.bankAccounts}
+                    summary={wave9.bankAccountsSummary}
+                    onSaveAccount={(draft, id) => {
+                      wave9.saveBankAccount(draft, id);
+                      showToast('Saldo da conta atualizado!');
+                    }}
+                    onDeleteAccount={(id) => {
+                      wave9.deleteBankAccount(id);
+                      showToast('Conta removida.');
+                    }}
+                  />
+                </Suspense>
+
+                <Suspense fallback={null}>
+                  <MonthlyComparisonCard comparison={monthComparison} />
+                </Suspense>
+
                 <Suspense
                   fallback={
                     <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
@@ -1495,64 +1615,111 @@ export default function App() {
                     creditCardsState.deleteCard(cardId);
                     showToast('Cartão removido.');
                   }}
+                  onAddCardInstallment={(draft) => {
+                    wave9.addCardInstallment(draft);
+                    showToast('Compra parcelada adicionada ao cartão!');
+                  }}
+                  onDeleteCardInstallment={(id) => {
+                    wave9.deleteCardInstallment(id);
+                    showToast('Parcelamento removido.');
+                  }}
                 />
               </Suspense>
             )}
 
             {plansViewMode === 'cashflow' && (
-              <Suspense
-                fallback={
-                  <div className="h-64 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
-                }
-              >
-                <MonthlyCashflowPanel
-                  monthIncomes={cashflow.monthIncomes}
-                  monthBills={cashflow.monthBills}
-                  previousMonthRecurringCount={cashflow.previousMonthRecurringCount}
-                  onAddIncome={handleOpenAddIncome}
-                  onEditIncome={handleOpenEditIncome}
-                  onDeleteIncome={handleDeleteIncome}
-                  onToggleIncomeReceived={handleToggleIncomeReceived}
-                  onAddBill={handleOpenAddBill}
-                  onEditBill={handleOpenEditBill}
-                  onDeleteBill={handleDeleteBill}
-                  onToggleBillPaid={handleToggleBillPaid}
-                  onRepeatPreviousRecurring={handleRepeatPreviousRecurring}
-                />
-              </Suspense>
+              <div className="space-y-4">
+                <Suspense
+                  fallback={
+                    <div className="h-64 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                  }
+                >
+                  <MonthlyCashflowPanel
+                    monthIncomes={cashflow.monthIncomes}
+                    monthBills={cashflow.monthBills}
+                    previousMonthRecurringCount={cashflow.previousMonthRecurringCount}
+                    onAddIncome={handleOpenAddIncome}
+                    onEditIncome={handleOpenEditIncome}
+                    onDeleteIncome={handleDeleteIncome}
+                    onToggleIncomeReceived={handleToggleIncomeReceived}
+                    onAddBill={handleOpenAddBill}
+                    onEditBill={handleOpenEditBill}
+                    onDeleteBill={handleDeleteBill}
+                    onToggleBillPaid={handleToggleBillPaid}
+                    onRepeatPreviousRecurring={handleRepeatPreviousRecurring}
+                  />
+                </Suspense>
+
+                <Suspense fallback={null}>
+                  <SharedExpensesCard
+                    settlement={wave9.sharedSettlement}
+                    selectedMonth={cashflow.selectedMonth}
+                    onAddSharedExpense={(draft) => {
+                      wave9.addSharedExpense(draft);
+                      showToast('Despesa compartilhada registrada!');
+                    }}
+                    onToggleSettled={(item) => {
+                      wave9.toggleSharedExpenseSettled(item);
+                      showToast('Status de acerto atualizado!');
+                    }}
+                    onDeleteSharedExpense={(id) => {
+                      wave9.deleteSharedExpense(id);
+                      showToast('Despesa compartilhada removida.');
+                    }}
+                  />
+                </Suspense>
+              </div>
             )}
 
             {plansViewMode === 'ledger' && (
-              <Suspense
-                fallback={
-                  <div className="h-64 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
-                }
-              >
-                <LedgerPanel
-                  selectedMonth={cashflow.selectedMonth}
-                  transactions={ledger.transactions}
-                  subscriptions={workspaceSubscriptions}
-                  payableBills={cashflow.payableBills}
-                  usdRate={usdRate}
-                  categorizationRulesCount={categorizationRules.rules.length}
-                  recurringSuggestions={recurringSuggestions}
-                  detectedSubscriptions={statementIntelligence.detectedSubscriptions}
-                  renameSuggestions={statementIntelligence.renameSuggestions}
-                  onStepMonth={cashflow.stepMonth}
-                  onSelectMonth={cashflow.setSelectedMonth}
-                  onOpenRulesModal={() => setIsRulesModalOpen(true)}
-                  onOpenReportModal={() => setIsReportModalOpen(true)}
-                  onAcceptRecurringSuggestion={handleAcceptRecurringSuggestion}
-                  onDismissRecurringSuggestion={handleDismissRecurringSuggestion}
-                  onAcceptDetectedSubscription={handleAcceptDetectedSubscription}
-                  onDismissDetectedSubscription={handleDismissRecurringSuggestion}
-                  onStandardizeNames={handleStandardizeLedgerNames}
-                  onAddTransaction={handleOpenAddTransaction}
-                  onOpenImportModal={() => setIsStatementImportOpen(true)}
-                  onEditTransaction={handleOpenEditTransaction}
-                  onDeleteTransaction={handleDeleteTransaction}
-                />
-              </Suspense>
+              <div className="space-y-4">
+                <Suspense fallback={null}>
+                  <QuickTextEntryBar
+                    onSubmitTransaction={(draft) => {
+                      ledger.saveTransaction(draft);
+                      showToast(`"${draft.description}" lançado no extrato!`);
+                    }}
+                  />
+                </Suspense>
+
+                <Suspense fallback={null}>
+                  <ReconciliationCard
+                    matches={reconciliationMatches}
+                    onReconcileMatch={handleReconcileMatch}
+                  />
+                </Suspense>
+
+                <Suspense
+                  fallback={
+                    <div className="h-64 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                  }
+                >
+                  <LedgerPanel
+                    selectedMonth={cashflow.selectedMonth}
+                    transactions={ledger.transactions}
+                    subscriptions={workspaceSubscriptions}
+                    payableBills={cashflow.payableBills}
+                    usdRate={usdRate}
+                    categorizationRulesCount={categorizationRules.rules.length}
+                    recurringSuggestions={recurringSuggestions}
+                    detectedSubscriptions={statementIntelligence.detectedSubscriptions}
+                    renameSuggestions={statementIntelligence.renameSuggestions}
+                    onStepMonth={cashflow.stepMonth}
+                    onSelectMonth={cashflow.setSelectedMonth}
+                    onOpenRulesModal={() => setIsRulesModalOpen(true)}
+                    onOpenReportModal={() => setIsReportModalOpen(true)}
+                    onAcceptRecurringSuggestion={handleAcceptRecurringSuggestion}
+                    onDismissRecurringSuggestion={handleDismissRecurringSuggestion}
+                    onAcceptDetectedSubscription={handleAcceptDetectedSubscription}
+                    onDismissDetectedSubscription={handleDismissRecurringSuggestion}
+                    onStandardizeNames={handleStandardizeLedgerNames}
+                    onAddTransaction={handleOpenAddTransaction}
+                    onOpenImportModal={() => setIsStatementImportOpen(true)}
+                    onEditTransaction={handleOpenEditTransaction}
+                    onDeleteTransaction={handleDeleteTransaction}
+                  />
+                </Suspense>
+              </div>
             )}
 
             {plansViewMode === 'debts' && (

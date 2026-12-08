@@ -1,3 +1,5 @@
+import { calculateCardInstallmentsForMonth } from './cardInstallments';
+
 /**
  * Pure domain logic for Credit Cards (limit, closing/due cycle, invoice tracking).
  * Free of React and browser API dependencies.
@@ -74,6 +76,7 @@ export function calculateCardStatementSummary({
   selectedMonth,
   transactions = [],
   subscriptions = [],
+  cardInstallments = [],
   usdRate = 5.8,
 }) {
   const windowRange = calculateBillingCycleWindow(
@@ -103,7 +106,15 @@ export function calculateCardStatementSummary({
     subscriptionsCount += 1;
   }
 
-  const currentInvoice = roundMoney(ledgerInvoiceTotal + subscriptionsTotal);
+  const installmentSlice = calculateCardInstallmentsForMonth({
+    purchases: cardInstallments,
+    targetMonth: selectedMonth,
+    cardId: card.id,
+  });
+
+  const currentInvoice = roundMoney(
+    ledgerInvoiceTotal + subscriptionsTotal + installmentSlice.totalAmount
+  );
   const availableLimit = roundMoney(Math.max(0, card.creditLimit - currentInvoice));
   const utilizationPercent = resolveUtilizationPercent(
     currentInvoice,
@@ -117,6 +128,9 @@ export function calculateCardStatementSummary({
     ledgerMatchCount,
     subscriptionsTotal: roundMoney(subscriptionsTotal),
     subscriptionsCount,
+    installmentsTotal: installmentSlice.totalAmount,
+    installmentsCount: installmentSlice.items.length,
+    activeInstallments: installmentSlice.items,
     currentInvoice,
     availableLimit,
     utilizationPercent,
@@ -129,6 +143,7 @@ export function buildCreditCardsOverview({
   selectedMonth,
   transactions = [],
   subscriptions = [],
+  cardInstallments = [],
   usdRate = 5.8,
 }) {
   let totalLimit = 0;
@@ -141,6 +156,7 @@ export function buildCreditCardsOverview({
       selectedMonth,
       transactions,
       subscriptions,
+      cardInstallments,
       usdRate,
     });
     summariesById.set(card.id, summary);

@@ -24,6 +24,7 @@ export function useCreditCards({
   selectedMonth,
   transactions = [],
   subscriptions = [],
+  cardInstallments = [],
   usdRate = 5.8,
 }) {
   const [cards, setCards] = useState(loadLocalCreditCards);
@@ -74,9 +75,10 @@ export function useCreditCards({
         selectedMonth,
         transactions,
         subscriptions,
+        cardInstallments,
         usdRate,
       }),
-    [cards, selectedMonth, transactions, subscriptions, usdRate]
+    [cards, selectedMonth, transactions, subscriptions, cardInstallments, usdRate]
   );
 
   const saveCard = useCallback(
