@@ -42,6 +42,12 @@ import {
 import { buildMonthlyReportSnapshot } from './domain/monthlyReport';
 import { detectRecurringSuggestions } from './domain/recurrenceDetection';
 import { analyzeStatementIntelligence } from './domain/statementIntelligence';
+import {
+  buildConsolidated12MonthCashflow,
+  buildLedger6MonthEvolution,
+  buildLedgerCategoryDistribution,
+  calculateConsolidatedKpis,
+} from './domain/consolidatedDashboard';
 import { formatCurrency, formatRateBR, formatShortDate } from './domain/formatters';
 import {
   exportBackupToJson,
@@ -120,6 +126,9 @@ const InvestmentModal = lazy(() =>
 );
 const InvestmentMovementModal = lazy(() =>
   import('./components/InvestmentMovementModal')
+);
+const ConsolidatedKpisCard = lazy(() =>
+  import('./components/ConsolidatedKpisCard')
 );
 const DebtsPanel = lazy(() => import('./components/DebtsPanel'));
 const DebtModal = lazy(() => import('./components/DebtModal'));
@@ -467,6 +476,67 @@ export default function App() {
   });
 
   clearInvestmentsRef.current = investmentsState.clearInvestmentsState;
+
+  const selectedMonthLedgerMetrics = useMemo(
+    () =>
+      calculateMonthlyLedgerMetrics(ledger.transactions, cashflow.selectedMonth),
+    [ledger.transactions, cashflow.selectedMonth]
+  );
+
+  const consolidatedKpis = useMemo(
+    () =>
+      calculateConsolidatedKpis({
+        surplusSummary: cashflow.surplusSummary,
+        portfolioSummary: investmentsState.portfolioSummary,
+        goalsSummary: savingsGoals.goalsSummary,
+        counterpartyBalances: debtsState.counterpartyBalances,
+        debts: debtsState.debts,
+        debtInstallments: debtsState.debtInstallments,
+        investments: investmentsState.investments,
+        ledgerMetrics: selectedMonthLedgerMetrics,
+      }),
+    [
+      cashflow.surplusSummary,
+      investmentsState.portfolioSummary,
+      savingsGoals.goalsSummary,
+      debtsState.counterpartyBalances,
+      debtsState.debts,
+      debtsState.debtInstallments,
+      investmentsState.investments,
+      selectedMonthLedgerMetrics,
+    ]
+  );
+
+  const consolidated12MonthCashflow = useMemo(
+    () =>
+      buildConsolidated12MonthCashflow({
+        subscriptionProjection: cashflowProjection.months,
+        payableBills: cashflow.payableBills,
+        debtInstallments: debtsState.debtInstallments,
+        debts: debtsState.debts,
+      }),
+    [
+      cashflowProjection.months,
+      cashflow.payableBills,
+      debtsState.debtInstallments,
+      debtsState.debts,
+    ]
+  );
+
+  const ledger6MonthEvolution = useMemo(
+    () =>
+      buildLedger6MonthEvolution(ledger.transactions, cashflow.selectedMonth),
+    [ledger.transactions, cashflow.selectedMonth]
+  );
+
+  const ledgerCategoryDistribution = useMemo(
+    () =>
+      buildLedgerCategoryDistribution(
+        ledger.transactions,
+        cashflow.selectedMonth
+      ),
+    [ledger.transactions, cashflow.selectedMonth]
+  );
 
   const recurringSuggestions = useMemo(
     () =>
@@ -1094,6 +1164,7 @@ export default function App() {
               <CategoryDistributionCard
                 breakdown={categoryBreakdown}
                 monthlyTotal={metrics.monthlyTotal}
+                ledgerDistribution={ledgerCategoryDistribution}
                 sectionRef={chartSectionRef}
               />
             </Suspense>
@@ -1504,8 +1575,20 @@ export default function App() {
                 <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
               }
             >
+              <ConsolidatedKpisCard
+                kpis={consolidatedKpis}
+                ledger6MonthEvolution={ledger6MonthEvolution}
+              />
+            </Suspense>
+
+            <Suspense
+              fallback={
+                <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+              }
+            >
               <CashflowProjectionCard
                 projection={cashflowProjection}
+                consolidatedMonths={consolidated12MonthCashflow}
                 monthlyBudget={monthlyBudget}
               />
             </Suspense>
