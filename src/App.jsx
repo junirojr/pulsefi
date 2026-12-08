@@ -19,6 +19,7 @@ import {
   HandCoins,
   Target,
   TrendingUp,
+  LayoutDashboard,
 } from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
@@ -248,7 +249,7 @@ export default function App() {
     setActiveWorkspace('ALL');
     setActiveCategory('ALL');
     setSearchQuery('');
-    setPlansViewMode('list');
+    setPlansViewMode('dashboard');
     setIsAuditModalOpen(false);
     setCashflowModalState({ isOpen: false, mode: 'income', editingItem: null });
     setTransactionModalState({ isOpen: false, editingTransaction: null });
@@ -295,7 +296,7 @@ export default function App() {
   const [presetService, setPresetService] = useState(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
-  const [plansViewMode, setPlansViewMode] = useState('list');
+  const [plansViewMode, setPlansViewMode] = useState('dashboard');
   const [cashflowModalState, setCashflowModalState] = useState({
     isOpen: false,
     mode: 'income',
@@ -1051,12 +1052,13 @@ export default function App() {
       return;
     }
     if (targetTab === 'plans') {
-      setPlansViewMode('list');
+      setPlansViewMode('dashboard');
       subsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
     if (targetTab === 'analytics') {
-      chartSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+      setPlansViewMode('dashboard');
+      subsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
     if (targetTab === 'cloud') {
@@ -1223,43 +1225,43 @@ export default function App() {
               onOpenCashflowTab={() => setPlansViewMode('cashflow')}
             />
 
-            {/* View Mode Toggle (Subscriptions vs Monthly Cashflow vs Ledger vs Debts vs Goals vs Investments vs Calendar) & Audit */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Sticky View Mode Navigation */}
+            <div className="sticky top-14 z-30 -mx-1 px-1 py-1.5 bg-neutral-950/90 backdrop-blur-md">
               <div
                 role="tablist"
                 aria-label="Modo de visualização financeira"
-                className="inline-flex flex-wrap items-center gap-1 bg-neutral-900/80 p-1 rounded-lg border border-white/[0.08]"
+                className="flex items-center gap-1 bg-neutral-900/90 p-1 rounded-lg border border-white/[0.08] overflow-x-auto no-scrollbar sm:flex-wrap"
               >
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={plansViewMode === 'list'}
-                  onClick={() => setPlansViewMode('list')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
-                    plansViewMode === 'list'
+                  aria-selected={plansViewMode === 'dashboard'}
+                  onClick={() => setPlansViewMode('dashboard')}
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
+                    plansViewMode === 'dashboard'
                   )}`}
                 >
-                  <List className="w-3.5 h-3.5" aria-hidden="true" />
-                  Assinaturas
+                  <LayoutDashboard className="w-3.5 h-3.5" aria-hidden="true" />
+                  Dashboard
                 </button>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={plansViewMode === 'cashflow'}
                   onClick={() => setPlansViewMode('cashflow')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
                     plansViewMode === 'cashflow'
                   )}`}
                 >
                   <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
-                  Fluxo do Mês
+                  Contas &amp; Renda
                 </button>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={plansViewMode === 'ledger'}
                   onClick={() => setPlansViewMode('ledger')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
                     plansViewMode === 'ledger'
                   )}`}
                 >
@@ -1269,9 +1271,21 @@ export default function App() {
                 <button
                   type="button"
                   role="tab"
+                  aria-selected={plansViewMode === 'list'}
+                  onClick={() => setPlansViewMode('list')}
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
+                    plansViewMode === 'list'
+                  )}`}
+                >
+                  <List className="w-3.5 h-3.5" aria-hidden="true" />
+                  Assinaturas
+                </button>
+                <button
+                  type="button"
+                  role="tab"
                   aria-selected={plansViewMode === 'debts'}
                   onClick={() => setPlansViewMode('debts')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
                     plansViewMode === 'debts'
                   )}`}
                 >
@@ -1283,7 +1297,7 @@ export default function App() {
                   role="tab"
                   aria-selected={plansViewMode === 'goals'}
                   onClick={() => setPlansViewMode('goals')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
                     plansViewMode === 'goals'
                   )}`}
                 >
@@ -1295,7 +1309,7 @@ export default function App() {
                   role="tab"
                   aria-selected={plansViewMode === 'investments'}
                   onClick={() => setPlansViewMode('investments')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
                     plansViewMode === 'investments'
                   )}`}
                 >
@@ -1308,7 +1322,7 @@ export default function App() {
                     role="tab"
                     aria-selected={plansViewMode === 'calendar'}
                     onClick={() => setPlansViewMode('calendar')}
-                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${resolveViewToggleClass(
+                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
                       plansViewMode === 'calendar'
                     )}`}
                   >
@@ -1317,18 +1331,50 @@ export default function App() {
                   </button>
                 )}
               </div>
-
-              {subscriptions.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIsAuditModalOpen(true)}
-                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  Faxina de Assinaturas
-                </button>
-              )}
             </div>
+
+            {plansViewMode === 'dashboard' && (
+              <div className="space-y-4">
+                <Suspense
+                  fallback={
+                    <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                  }
+                >
+                  <ConsolidatedKpisCard
+                    kpis={consolidatedKpis}
+                    ledger6MonthEvolution={ledger6MonthEvolution}
+                  />
+                </Suspense>
+
+                <Suspense
+                  fallback={
+                    <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                  }
+                >
+                  <CashflowProjectionCard
+                    projection={cashflowProjection}
+                    consolidatedMonths={consolidated12MonthCashflow}
+                    monthlyBudget={monthlyBudget}
+                  />
+                </Suspense>
+
+                {subscriptions.length > 0 && (
+                  <Suspense
+                    fallback={
+                      <div className="h-44 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                    }
+                  >
+                    <InsightsPanelCard
+                      topVillain={topVillain}
+                      paymentBreakdown={paymentBreakdown}
+                      personalInflation={personalInflation}
+                      pausedSavings={pausedSavings}
+                      monthlyHistory={monthlyHistory}
+                    />
+                  </Suspense>
+                )}
+              </div>
+            )}
 
             {plansViewMode === 'cashflow' && (
               <Suspense
@@ -1509,6 +1555,20 @@ export default function App() {
 
             {plansViewMode === 'list' && subscriptions.length > 0 && (
               <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-neutral-400">
+                    Gerencie seus planos recorrentes ou revise gastos desnecessários.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleStartAudit}
+                    className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/25 text-xs font-medium transition-colors"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                    Faxina de Assinaturas
+                  </button>
+                </div>
+
                 <SubscriptionFilters
                   searchInputRef={searchInputRef}
                   searchQuery={searchQuery}
@@ -1568,45 +1628,6 @@ export default function App() {
                   </div>
                 )}
               </>
-            )}
-
-            <Suspense
-              fallback={
-                <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
-              }
-            >
-              <ConsolidatedKpisCard
-                kpis={consolidatedKpis}
-                ledger6MonthEvolution={ledger6MonthEvolution}
-              />
-            </Suspense>
-
-            <Suspense
-              fallback={
-                <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
-              }
-            >
-              <CashflowProjectionCard
-                projection={cashflowProjection}
-                consolidatedMonths={consolidated12MonthCashflow}
-                monthlyBudget={monthlyBudget}
-              />
-            </Suspense>
-
-            {subscriptions.length > 0 && (
-              <Suspense
-                fallback={
-                  <div className="h-44 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
-                }
-              >
-                <InsightsPanelCard
-                  topVillain={topVillain}
-                  paymentBreakdown={paymentBreakdown}
-                  personalInflation={personalInflation}
-                  pausedSavings={pausedSavings}
-                  monthlyHistory={monthlyHistory}
-                />
-              </Suspense>
             )}
           </section>
           </div>
