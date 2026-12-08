@@ -5,7 +5,7 @@
 
 export function canManageSupabaseMfa(session, cloudConfig) {
   return Boolean(
-    session?.accessToken &&
+    session?.token &&
       cloudConfig?.provider === 'supabase' &&
       cloudConfig?.supabaseUrl &&
       cloudConfig?.supabaseAnonKey
@@ -126,7 +126,7 @@ export async function unenrollMfaFactor(session, cloudConfig, factorId) {
 function buildAuthHeaders(session, cloudConfig) {
   return {
     apikey: cloudConfig.supabaseAnonKey,
-    Authorization: `Bearer ${session.accessToken}`,
+    Authorization: `Bearer ${session.token}`,
     'Content-Type': 'application/json',
   };
 }

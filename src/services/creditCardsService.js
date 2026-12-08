@@ -106,7 +106,7 @@ function toSupabaseCreditCardRow(card, userId) {
 function buildSupabaseHeaders(session, cloudConfig) {
   return {
     apikey: cloudConfig.supabaseAnonKey,
-    Authorization: `Bearer ${session.accessToken}`,
+    Authorization: `Bearer ${session.token}`,
     'Content-Type': 'application/json',
   };
 }
