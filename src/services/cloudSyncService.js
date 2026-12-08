@@ -79,6 +79,8 @@ export function clearAccountLocalStorage() {
   removeStorageKey(STORAGE_KEYS.MONTHLY_BUDGET);
   removeStorageKey(STORAGE_KEYS.ALERT_PREFS);
   removeStorageKey(STORAGE_KEYS.LAST_NOTIFIED);
+  removeStorageKey(STORAGE_KEYS.AI_CONSENT);
+  removeStorageKey(STORAGE_KEYS.AI_CATEGORY_CACHE);
 }
 
 export function inspectAuthRedirectStatus() {

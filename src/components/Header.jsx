@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Search,
   ArrowDownToLine,
@@ -10,17 +10,15 @@ import {
   Upload,
   FileSpreadsheet,
   FileJson,
-  DollarSign,
-  RefreshCw,
   Smartphone,
   UserCircle2,
   Bell,
   Eye,
   EyeOff,
   CloudAlert,
+  Sparkles,
 } from 'lucide-react';
 import { WORKSPACES } from '../domain/constants';
-import { formatRateBR } from '../domain/formatters';
 import { useClickOutside } from '../hooks/useClickOutside';
 import { PulseFiLogo } from './PulseFiLogo';
 
@@ -32,12 +30,6 @@ export function Header({
   activeWorkspace,
   onSelectWorkspace,
   workspaceCounts,
-  usdRate,
-  isFetchingRate,
-  isUsdPopoverOpen,
-  setIsUsdPopoverOpen,
-  onUpdateUsdRate,
-  onFetchLiveUsdRate,
   onFocusSearch,
   onExportCsv,
   onExportJson,
@@ -53,27 +45,19 @@ export function Header({
   onTogglePrivacyMode,
   hasActiveAlerts,
   onOpenCloudModal,
+  onOpenAiModal,
 }) {
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
   const [isBackupMenuOpen, setIsBackupMenuOpen] = useState(false);
-  const [rateDraft, setRateDraft] = useState(usdRate.toFixed(2));
 
   const workspaceMenuRef = useRef(null);
   const backupMenuRef = useRef(null);
-  const usdPopoverRef = useRef(null);
-
-  useEffect(() => {
-    setRateDraft(usdRate.toFixed(2));
-  }, [usdRate]);
 
   useClickOutside(workspaceMenuRef, isWorkspaceMenuOpen, () =>
     setIsWorkspaceMenuOpen(false)
   );
   useClickOutside(backupMenuRef, isBackupMenuOpen, () =>
     setIsBackupMenuOpen(false)
-  );
-  useClickOutside(usdPopoverRef, isUsdPopoverOpen, () =>
-    setIsUsdPopoverOpen(false)
   );
 
   const activeWorkspaceLabel = resolveWorkspaceLabel(activeWorkspace);
@@ -82,17 +66,6 @@ export function Header({
   const accountButtonTitle = resolveAccountButtonTitle(cloudSession);
   const accountButtonLabel = resolveAccountButtonLabel(cloudSession);
   const accountButtonClass = resolveAccountButtonClass(cloudSession);
-  const refreshIconClass = resolveRefreshSpinnerClass(isFetchingRate);
-
-  const handleManualRateSubmit = (formEvent) => {
-    formEvent.preventDefault();
-    const parsedRate = parseFloat(String(rateDraft).replace(',', '.'));
-    const isValidRate = !isNaN(parsedRate) && parsedRate > 0;
-    if (!isValidRate) return;
-
-    onUpdateUsdRate(parsedRate);
-    setIsUsdPopoverOpen(false);
-  };
 
   return (
     <header className="sticky top-0 z-40 bg-neutral-950/85 backdrop-blur-md border-b border-white/[0.07] pt-safe">
@@ -179,76 +152,6 @@ export function Header({
               ⌘K
             </kbd>
           </button>
-
-          {/* USD/BRL Exchange Rate Popover */}
-          <div ref={usdPopoverRef} className="relative hidden sm:block">
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={isUsdPopoverOpen}
-              aria-label={`Cotação atual do dólar: R$ ${formatRateBR(usdRate)}`}
-              onClick={() => setIsUsdPopoverOpen((previous) => !previous)}
-              title="Cotação do Dólar (USD → BRL)"
-              className="min-h-[38px] sm:h-8 px-2.5 sm:px-2 rounded-lg bg-neutral-900 border border-white/[0.08] hover:bg-neutral-850 hover:border-white/20 transition-all text-[11px] font-mono text-neutral-300 hover:text-white flex items-center gap-1"
-            >
-              <DollarSign className="w-3 h-3 text-emerald-400" aria-hidden="true" />
-              <span>{formatRateBR(usdRate)}</span>
-            </button>
-
-            {isUsdPopoverOpen && (
-              <div
-                role="dialog"
-                aria-label="Configurar câmbio USD para BRL"
-                className="absolute right-0 mt-1.5 w-60 bg-neutral-900 border border-white/10 rounded-xl shadow-2xl p-3 z-50 space-y-2.5"
-              >
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="header-usd-rate-input"
-                    className="text-[11px] font-semibold text-white"
-                  >
-                    Câmbio USD → BRL
-                  </label>
-                  <button
-                    type="button"
-                    onClick={onFetchLiveUsdRate}
-                    disabled={isFetchingRate}
-                    className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400 hover:text-emerald-300 disabled:opacity-50"
-                  >
-                    <RefreshCw
-                      className={`w-3 h-3 ${refreshIconClass}`}
-                      aria-hidden="true"
-                    />
-                    Atualizar online
-                  </button>
-                </div>
-                <form onSubmit={handleManualRateSubmit} className="flex gap-1.5">
-                  <div className="relative flex-1">
-                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-neutral-500 font-mono">
-                      R$
-                    </span>
-                    <input
-                      id="header-usd-rate-input"
-                      type="number"
-                      step="0.01"
-                      min="0.1"
-                      value={rateDraft}
-                      onChange={(changeEvent) => setRateDraft(changeEvent.target.value)}
-                      className="w-full min-h-[38px] bg-neutral-950 border border-white/10 rounded-lg py-1.5 pl-8 pr-2 text-xs font-mono text-white focus:outline-none focus:border-white/40"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white text-neutral-950 text-xs font-medium hover:bg-neutral-200 transition-colors"
-                  >
-                    OK
-                  </button>
-                </form>
-                <p className="text-[10px] text-neutral-500 leading-relaxed">
-                  Usado para converter assinaturas em US$ nos KPIs e gráficos.
-                </p>
-              </div>
-            )}
-          </div>
 
           {/* Export / Backup Menu */}
           <div ref={backupMenuRef} className="relative">
@@ -343,6 +246,19 @@ export function Header({
             >
               {isPrivacyMode && <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />}
               {!isPrivacyMode && <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
+            </button>
+          )}
+
+          {onOpenAiModal && (
+            <button
+              type="button"
+              onClick={onOpenAiModal}
+              aria-label="Abrir Assistente IA"
+              title="Assistente IA (Dúvidas, Recibos e Categorização)"
+              className="min-h-[38px] sm:h-8 px-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 hover:bg-emerald-500/20 active:scale-[0.98] transition-all text-emerald-300 hover:text-emerald-200 text-xs font-medium flex items-center gap-1.5"
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">IA</span>
             </button>
           )}
 
@@ -465,11 +381,6 @@ function resolveAccountButtonClass(cloudSession) {
     return 'bg-neutral-900 border-emerald-500/30 text-neutral-200 hover:bg-neutral-850 hover:border-emerald-400/50 hover:text-white';
   }
   return 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25 hover:text-white';
-}
-
-function resolveRefreshSpinnerClass(isFetchingRate) {
-  if (isFetchingRate) return 'animate-spin';
-  return '';
 }
 
 function resolvePrivacyButtonClass(isPrivacyMode) {
