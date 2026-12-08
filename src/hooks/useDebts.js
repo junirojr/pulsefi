@@ -29,6 +29,7 @@ import {
   upsertRemoteDebtInstallment,
   upsertRemoteDebtInstallments,
 } from '../services/debtsService';
+import { trackSyncOperation } from '../services/syncStatusStore';
 
 /**
  * Manages Wave 3 counterparties, formal/informal debts, installments,
@@ -191,11 +192,6 @@ export function useDebts({ session, cloudConfig }) {
       });
 
       setDebts((previous) => [normalizedDebt, ...previous]);
-      const debtSyncPromise = upsertRemoteDebt(
-        normalizedDebt,
-        session,
-        cloudConfig
-      );
 
       if (normalizedDebt.kind === 'formal') {
         const generated = generateFormalInstallments({
@@ -205,11 +201,14 @@ export function useDebts({ session, cloudConfig }) {
           firstDueDate: normalizedDebt.firstDueDate,
         });
         setDebtInstallments((previous) => [...previous, ...generated]);
-        debtSyncPromise
-          .then(() =>
-            upsertRemoteDebtInstallments(generated, session, cloudConfig)
-          )
-          .catch(() => {});
+        trackSyncOperation(
+          `dívida ${normalizedDebt.title}`,
+          () =>
+            upsertRemoteDebt(normalizedDebt, session, cloudConfig).then(() =>
+              upsertRemoteDebtInstallments(generated, session, cloudConfig)
+            ),
+          `debt_${normalizedDebt.id}`
+        );
         return {
           debt: normalizedDebt,
           installments: generated,
@@ -228,9 +227,14 @@ export function useDebts({ session, cloudConfig }) {
           notes: normalizedDebt.notes || 'Saldo inicial',
         });
         setDebtEntries((previous) => [initialEntry, ...previous]);
-        debtSyncPromise
-          .then(() => upsertRemoteDebtEntry(initialEntry, session, cloudConfig))
-          .catch(() => {});
+        trackSyncOperation(
+          `dívida ${normalizedDebt.title}`,
+          () =>
+            upsertRemoteDebt(normalizedDebt, session, cloudConfig).then(() =>
+              upsertRemoteDebtEntry(initialEntry, session, cloudConfig)
+            ),
+          `debt_${normalizedDebt.id}`
+        );
         return {
           debt: normalizedDebt,
           installments: [],
@@ -238,7 +242,11 @@ export function useDebts({ session, cloudConfig }) {
         };
       }
 
-      debtSyncPromise.catch(() => {});
+      trackSyncOperation(
+        `dívida ${normalizedDebt.title}`,
+        () => upsertRemoteDebt(normalizedDebt, session, cloudConfig),
+        `debt_${normalizedDebt.id}`
+      );
 
       return {
         debt: normalizedDebt,

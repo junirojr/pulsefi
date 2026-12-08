@@ -245,10 +245,12 @@ export function buildImportPreviewRows({
   maxRows = 500,
 }) {
   const existingHashes = new Set();
+  const existingSignatures = [];
   for (const tx of existingTransactions) {
     if (tx.importHash) {
       existingHashes.add(tx.importHash);
     }
+    existingSignatures.push(buildFuzzySignature(tx));
   }
 
   const withinFileCounts = new Map();
@@ -269,6 +271,7 @@ export function buildImportPreviewRows({
       defaultAccountName,
       withinFileCounts,
       existingHashes,
+      existingSignatures,
     });
 
     previewRows.push(parsedRow);
@@ -306,6 +309,7 @@ function parseSingleStatementRow({
   defaultAccountName,
   withinFileCounts,
   existingHashes,
+  existingSignatures = [],
 }) {
   const occurredDate = parseFlexibleDate(rawRow[mapping.dateIndex]);
   const rawDescription = String(rawRow[mapping.descriptionIndex] ?? '')
@@ -355,13 +359,21 @@ function parseSingleStatementRow({
     occurrenceIndex,
   });
 
-  const isDuplicate = existingHashes.has(importHash);
+  const isExactDuplicate = existingHashes.has(importHash);
+  const isFuzzyDuplicate =
+    !isExactDuplicate &&
+    occurrenceIndex === 0 &&
+    hasFuzzyDuplicateMatch(
+      { occurredDate, type, amount, description },
+      existingSignatures
+    );
+  const isDuplicate = isExactDuplicate || isFuzzyDuplicate;
   const status = resolvePreviewRowStatus(isDuplicate);
 
   return {
     rowNumber: rowIndex + 1,
     status,
-    reason: resolveRowStatusReason(isDuplicate),
+    reason: resolveRowStatusReason(isExactDuplicate, isFuzzyDuplicate),
     transactionDraft: {
       type,
       description,
@@ -568,9 +580,73 @@ function resolvePreviewRowStatus(isDuplicate) {
   return 'new';
 }
 
-function resolveRowStatusReason(isDuplicate) {
-  if (isDuplicate) return 'Já importada anteriormente';
+function resolveRowStatusReason(isExactDuplicate, isFuzzyDuplicate = false) {
+  if (isExactDuplicate) return 'Já importada anteriormente';
+  if (isFuzzyDuplicate) return 'Possível duplicata (mesmo valor e data próxima)';
   return 'Pronta para importar';
+}
+
+function buildFuzzySignature(tx) {
+  const dateMs = Date.parse(`${String(tx?.occurredDate || '').slice(0, 10)}T12:00:00Z`);
+  const cents = Math.round(Math.abs(Number(tx?.amount) || 0) * 100);
+  return {
+    dateMs: resolveSafeTimestamp(dateMs),
+    type: tx?.type || 'expense',
+    cents,
+    tokens: tokenizeForDedup(tx?.description || ''),
+  };
+}
+
+function resolveSafeTimestamp(timestamp) {
+  if (Number.isFinite(timestamp)) return timestamp;
+  return 0;
+}
+
+function hasFuzzyDuplicateMatch(candidate, existingSignatures) {
+  if (!Array.isArray(existingSignatures) || existingSignatures.length === 0) {
+    return false;
+  }
+
+  const candidateSig = buildFuzzySignature(candidate);
+  if (candidateSig.dateMs === 0 || candidateSig.cents === 0) return false;
+  if (candidateSig.tokens.size === 0) return false;
+
+  const oneDayMs = 86_400_000;
+  for (const existing of existingSignatures) {
+    if (existing.type !== candidateSig.type) continue;
+    if (existing.cents !== candidateSig.cents) continue;
+    if (Math.abs(existing.dateMs - candidateSig.dateMs) > oneDayMs) continue;
+    if (computeTokenJaccard(candidateSig.tokens, existing.tokens) >= 0.6) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function tokenizeForDedup(text) {
+  const normalized = String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ');
+  const tokens = normalized
+    .split(/\s+/)
+    .filter((token) => token.length >= 3);
+  return new Set(tokens);
+}
+
+function computeTokenJaccard(setA, setB) {
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let intersection = 0;
+  for (const token of setA) {
+    if (setB.has(token)) {
+      intersection += 1;
+    }
+  }
+  const union = setA.size + setB.size - intersection;
+  if (union === 0) return 0;
+  return intersection / union;
 }
 
 function fnv1aHex(input, seed) {

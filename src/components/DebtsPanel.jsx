@@ -19,6 +19,7 @@ import {
 } from '../domain/debts';
 import { formatCurrency, formatShortDate } from '../domain/formatters';
 import { toIsoDate } from '../domain/subscriptions';
+import { DebtPayoffSimulatorCard } from './DebtPayoffSimulatorCard';
 
 const DIRECTION_FILTERS = [
   { id: 'all', label: 'Todas' },
@@ -167,6 +168,12 @@ export function DebtsPanel({
           </div>
         </dl>
       </section>
+
+      <DebtPayoffSimulatorCard
+        debts={debts}
+        debtInstallments={debtInstallments}
+        debtEntries={debtEntries}
+      />
 
       {/* Counterparty Filter & Balances */}
       {byCounterparty.length > 0 && (

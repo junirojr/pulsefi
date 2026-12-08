@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { CLOUD_PROVIDERS } from '../domain/constants';
 import { isManagedCloudBuild } from '../services/cloudSyncService';
+import { MfaSecuritySection } from './MfaSecuritySection';
 
 /**
  * Accessible dialog for Hybrid Cloud Sync (Local Sandbox, Firebase, Supabase)
@@ -452,6 +453,12 @@ function CloudTab({
               Sincronizar
             </button>
           </div>
+
+          <MfaSecuritySection
+            session={session}
+            cloudConfig={cloudConfig}
+            onShowToast={onShowToast}
+          />
 
           {/* LGPD Art. 18, VI — Right to erasure */}
           <div className="pt-2.5 border-t border-white/[0.06]">

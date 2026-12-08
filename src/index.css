@@ -16,6 +16,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+html[data-privacy="true"] .font-mono,
+html[data-privacy="true"] .tabular-nums {
+  filter: blur(6px);
+  transition: filter 0.15s ease;
+  user-select: none;
+}
+
+html[data-privacy="true"] .font-mono:hover,
+html[data-privacy="true"] .tabular-nums:hover {
+  filter: none;
+}
+
 .subtle-ring {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
 }

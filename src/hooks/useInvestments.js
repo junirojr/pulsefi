@@ -22,6 +22,7 @@ import {
   upsertRemoteInvestment,
   upsertRemoteInvestmentMovement,
 } from '../services/investmentsService';
+import { trackSyncOperation } from '../services/syncStatusStore';
 import { fetchLiveQuotesInBrl } from '../services/marketQuotesService';
 
 /**
@@ -77,14 +78,24 @@ export function useInvestments({ selectedMonth, session, cloudConfig }) {
 
         const localInv = loadLocalInvestments();
         const localMov = loadLocalInvestmentMovements();
-        for (const item of localInv) {
-          upsertRemoteInvestment(item, session, cloudConfig).catch(() => {});
-        }
-        for (const mov of localMov) {
-          upsertRemoteInvestmentMovement(mov, session, cloudConfig).catch(
-            () => {}
-          );
-        }
+        if (localInv.length === 0 && localMov.length === 0) return;
+
+        trackSyncOperation(
+          'investimentos iniciais',
+          () =>
+            Promise.all(
+              localInv.map((item) =>
+                upsertRemoteInvestment(item, session, cloudConfig)
+              )
+            ).then(() =>
+              Promise.all(
+                localMov.map((mov) =>
+                  upsertRemoteInvestmentMovement(mov, session, cloudConfig)
+                )
+              )
+            ),
+          `inv_initial_${requestedUid}`
+        );
       })
       .catch(() => {});
   }, [session, cloudConfig]);
@@ -113,7 +124,11 @@ export function useInvestments({ selectedMonth, session, cloudConfig }) {
       });
 
       setInvestments((previous) => upsertById(previous, normalized, existingId));
-      upsertRemoteInvestment(normalized, session, cloudConfig).catch(() => {});
+      trackSyncOperation(
+        `investimento ${normalized.name}`,
+        () => upsertRemoteInvestment(normalized, session, cloudConfig),
+        `inv_${normalized.id}`
+      );
       return normalized;
     },
     [session, cloudConfig]
@@ -151,11 +166,13 @@ export function useInvestments({ selectedMonth, session, cloudConfig }) {
       );
       setMovements((previous) => [normalizedMov, ...previous]);
 
-      upsertRemoteInvestment(updatedInvestment, session, cloudConfig).catch(
-        () => {}
-      );
-      upsertRemoteInvestmentMovement(normalizedMov, session, cloudConfig).catch(
-        () => {}
+      trackSyncOperation(
+        `movimentação ${updatedInvestment.name}`,
+        () =>
+          upsertRemoteInvestment(updatedInvestment, session, cloudConfig).then(
+            () => upsertRemoteInvestmentMovement(normalizedMov, session, cloudConfig)
+          ),
+        `inv_mov_${normalizedMov.id}`
       );
 
       return { movement: normalizedMov, investment: updatedInvestment };
