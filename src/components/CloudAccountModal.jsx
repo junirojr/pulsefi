@@ -12,6 +12,8 @@ import {
   KeyRound,
   Send,
   Trash2,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import { CLOUD_PROVIDERS } from '../domain/constants';
 import { isManagedCloudBuild } from '../services/cloudSyncService';
@@ -124,6 +126,7 @@ export function CloudAccountModal({
             onSignInWithGoogle={cloudAuth.signInWithGoogle}
             onSignOut={cloudAuth.signOut}
             onSyncNow={cloudAuth.syncNow}
+            onUpdateDisplayName={cloudAuth.updateDisplayName}
             onDeleteAccountAndData={cloudAuth.deleteAccountAndData}
             onOpenPrivacyPolicy={onOpenPrivacyPolicy}
             onShowToast={onShowToast}
@@ -162,6 +165,7 @@ function CloudTab({
   onSignInWithGoogle,
   onSignOut,
   onSyncNow,
+  onUpdateDisplayName,
   onDeleteAccountAndData,
   onOpenPrivacyPolicy,
   onShowToast,
@@ -177,6 +181,31 @@ function CloudTab({
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [showProviderKeys, setShowProviderKeys] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [displayNameDraft, setDisplayNameDraft] = useState('');
+  const [isSavingName, setIsSavingName] = useState(false);
+
+  const handleStartEditName = () => {
+    setErrorMessage(null);
+    setDisplayNameDraft(session?.displayName || '');
+    setIsEditingName(true);
+  };
+
+  const handleSaveDisplayName = async (formEvent) => {
+    formEvent.preventDefault();
+    if (!onUpdateDisplayName) return;
+    setErrorMessage(null);
+    setIsSavingName(true);
+    try {
+      await onUpdateDisplayName(displayNameDraft);
+      setIsEditingName(false);
+      onShowToast('Nome de exibição atualizado!');
+    } catch (nameError) {
+      setErrorMessage(nameError?.message || 'Erro ao atualizar nome.');
+    } finally {
+      setIsSavingName(false);
+    }
+  };
 
   const handleAuthSubmit = async (formEvent) => {
     formEvent.preventDefault();
@@ -407,16 +436,64 @@ function CloudTab({
       {session && (
         <div className="bg-neutral-950/70 border border-emerald-500/25 rounded-xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span className="text-xs font-semibold text-white truncate">
-                  {session.displayName}
-                </span>
-                <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
-                  {session.provider}
-                </span>
-              </div>
+            <div className="min-w-0 flex-1">
+              {!isEditingName && (
+                <div className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-white truncate">
+                    {session.displayName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleStartEditName}
+                    aria-label="Editar nome de exibição"
+                    title="Editar nome de exibição"
+                    className="p-1 rounded text-neutral-400 hover:text-white hover:bg-white/[0.06] shrink-0 transition-colors"
+                  >
+                    <Pencil className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                  <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 shrink-0">
+                    {session.provider}
+                  </span>
+                </div>
+              )}
+
+              {isEditingName && (
+                <form
+                  onSubmit={handleSaveDisplayName}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={60}
+                    autoFocus
+                    value={displayNameDraft}
+                    onChange={(event) => setDisplayNameDraft(event.target.value)}
+                    placeholder="Seu nome"
+                    aria-label="Novo nome de exibição"
+                    className="w-full bg-neutral-900 border border-emerald-500/40 rounded-md px-2 py-1 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSavingName}
+                    aria-label="Salvar nome"
+                    className="p-1.5 rounded-md bg-emerald-500 hover:bg-emerald-400 text-neutral-950 disabled:opacity-50 shrink-0"
+                  >
+                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingName(false)}
+                    aria-label="Cancelar edição do nome"
+                    className="p-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 text-neutral-300 shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </form>
+              )}
+
               <p className="text-[11px] text-neutral-400 truncate mt-0.5 pl-6">
                 {session.email}
               </p>
