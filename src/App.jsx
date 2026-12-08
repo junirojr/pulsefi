@@ -1152,34 +1152,7 @@ export default function App() {
               onOpenCashflowTab={() => setPlansViewMode('cashflow')}
             />
 
-            <Suspense
-              fallback={
-                <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
-              }
-            >
-              <CashflowProjectionCard
-                projection={cashflowProjection}
-                monthlyBudget={monthlyBudget}
-              />
-            </Suspense>
-
-            {subscriptions.length > 0 && (
-              <Suspense
-                fallback={
-                  <div className="h-44 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
-                }
-              >
-                <InsightsPanelCard
-                  topVillain={topVillain}
-                  paymentBreakdown={paymentBreakdown}
-                  personalInflation={personalInflation}
-                  pausedSavings={pausedSavings}
-                  monthlyHistory={monthlyHistory}
-                />
-              </Suspense>
-            )}
-
-            {/* View Mode Toggle (Subscriptions vs Monthly Cashflow vs Ledger vs Debts vs Unified Calendar) & Audit */}
+            {/* View Mode Toggle (Subscriptions vs Monthly Cashflow vs Ledger vs Debts vs Goals vs Investments vs Calendar) & Audit */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div
                 role="tablist"
@@ -1524,6 +1497,33 @@ export default function App() {
                   </div>
                 )}
               </>
+            )}
+
+            <Suspense
+              fallback={
+                <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+              }
+            >
+              <CashflowProjectionCard
+                projection={cashflowProjection}
+                monthlyBudget={monthlyBudget}
+              />
+            </Suspense>
+
+            {subscriptions.length > 0 && (
+              <Suspense
+                fallback={
+                  <div className="h-44 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                }
+              >
+                <InsightsPanelCard
+                  topVillain={topVillain}
+                  paymentBreakdown={paymentBreakdown}
+                  personalInflation={personalInflation}
+                  pausedSavings={pausedSavings}
+                  monthlyHistory={monthlyHistory}
+                />
+              </Suspense>
             )}
           </section>
           </div>
