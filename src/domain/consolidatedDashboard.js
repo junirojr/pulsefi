@@ -45,6 +45,8 @@ export function calculateConsolidatedKpis({
   debtInstallments = [],
   investments = [],
   ledgerMetrics,
+  bankCashBalance = 0,
+  liquidBankCash = 0,
 }) {
   const totalInvestments = sanitizeNonNegative(
     portfolioSummary?.totalCurrentValue
@@ -53,7 +55,10 @@ export function calculateConsolidatedKpis({
   const totalDebtOwe = sanitizeNonNegative(
     counterpartyBalances?.overall?.totalOwe
   );
-  const netWorth = roundMoney(totalInvestments + totalGoalsSaved - totalDebtOwe);
+  const safeBankCash = Number(bankCashBalance) || 0;
+  const netWorth = roundMoney(
+    safeBankCash + totalInvestments + totalGoalsSaved - totalDebtOwe
+  );
 
   const expectedIncome = sanitizeNonNegative(
     surplusSummary?.totalExpectedIncome
@@ -67,7 +72,10 @@ export function calculateConsolidatedKpis({
   const commitmentPct = computeRatioPct(monthlyFixedCosts, expectedIncome);
   const commitmentTone = resolveCommitmentTone(commitmentPct, expectedIncome);
 
-  const liquidReserves = computeLiquidReserves(goalsSummary, investments);
+  const liquidReserves = roundMoney(
+    computeLiquidReserves(goalsSummary, investments) +
+      sanitizeNonNegative(liquidBankCash)
+  );
   const runwayMonths = computeRunwayMonths(liquidReserves, monthlyFixedCosts);
 
   const monthDeposits = sanitizeNonNegative(portfolioSummary?.monthDeposits);
