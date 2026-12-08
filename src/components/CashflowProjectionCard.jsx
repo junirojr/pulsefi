@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BarChart,
   Bar,
@@ -13,13 +13,30 @@ import { BarChart3, Sparkles } from 'lucide-react';
 import { formatCurrency } from '../domain/formatters';
 
 /**
- * Stacked 12-month cashflow projection bar chart showing recurring monthly spend,
- * annual renewal spikes, and the configured monthly budget reference line.
+ * Stacked 12-month cashflow projection bar chart supporting both:
+ * - Consolidated view (Subscriptions + Recurring Bills + Debt Installments)
+ * - Subscriptions-only view (Monthly recurring + Annual renewal spikes)
  */
-export function CashflowProjectionCard({ projection, monthlyBudget, sectionRef }) {
+export function CashflowProjectionCard({
+  projection,
+  consolidatedMonths = [],
+  monthlyBudget,
+  sectionRef,
+}) {
   const { months, peakMonth } = projection;
-  const hasAnyProjectedSpend = months.some((cashflowMonth) => cashflowMonth.total > 0);
-  const hasBudgetLine = Boolean(monthlyBudget) && monthlyBudget > 0;
+  const hasConsolidatedExtras = consolidatedMonths.some(
+    (item) => item.recurringBillsTotal > 0 || item.debtInstallmentsTotal > 0
+  );
+  const [viewMode, setViewMode] = useState(() =>
+    resolveInitialCashflowMode(hasConsolidatedExtras)
+  );
+
+  const isConsolidatedView = hasConsolidatedExtras && viewMode === 'consolidated';
+  const chartData = resolveChartData(isConsolidatedView, consolidatedMonths, months);
+  const hasAnyProjectedSpend = chartData.some((cashflowMonth) =>
+    resolveMonthTotal(isConsolidatedView, cashflowMonth) > 0
+  );
+  const hasBudgetLine = !isConsolidatedView && Boolean(monthlyBudget) && monthlyBudget > 0;
 
   return (
     <section
@@ -37,25 +54,69 @@ export function CashflowProjectionCard({ projection, monthlyBudget, sectionRef }
             Fluxo de Caixa — 12 Meses
           </h2>
           <p className="text-[11px] text-neutral-500 mt-0.5">
-            Base mensal recorrente + picos de renovações anuais
+            {resolveSubtitle(isConsolidatedView)}
           </p>
         </div>
 
         <div className="flex items-center gap-3 text-[11px] flex-wrap">
-          <span className="flex items-center gap-1.5 text-neutral-400">
-            <span className="w-2 h-2 rounded-sm bg-indigo-500" />
-            Mensal
-          </span>
-          <span className="flex items-center gap-1.5 text-neutral-400">
-            <span className="w-2 h-2 rounded-sm bg-emerald-400" />
-            Anual
-          </span>
-          {peakMonth && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-medium">
-              <Sparkles className="w-3 h-3" aria-hidden="true" />
-              Pico em {peakMonth.fullLabel}:{' '}
-              <span className="font-mono">{formatCurrency(peakMonth.total)}</span>
-            </span>
+          {hasConsolidatedExtras && (
+            <div className="inline-flex items-center bg-neutral-950 p-0.5 rounded-lg border border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => setViewMode('consolidated')}
+                className={`px-2 py-1 rounded-md text-[10px] font-medium transition-colors ${resolveToggleBtnClass(
+                  isConsolidatedView
+                )}`}
+              >
+                Visão Completa
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('subscriptions')}
+                className={`px-2 py-1 rounded-md text-[10px] font-medium transition-colors ${resolveToggleBtnClass(
+                  !isConsolidatedView
+                )}`}
+              >
+                Assinaturas
+              </button>
+            </div>
+          )}
+
+          {isConsolidatedView && (
+            <>
+              <span className="flex items-center gap-1.5 text-neutral-400">
+                <span className="w-2 h-2 rounded-sm bg-indigo-500" />
+                Assinaturas
+              </span>
+              <span className="flex items-center gap-1.5 text-neutral-400">
+                <span className="w-2 h-2 rounded-sm bg-cyan-500" />
+                Contas Fixas
+              </span>
+              <span className="flex items-center gap-1.5 text-neutral-400">
+                <span className="w-2 h-2 rounded-sm bg-amber-500" />
+                Parcelas
+              </span>
+            </>
+          )}
+
+          {!isConsolidatedView && (
+            <>
+              <span className="flex items-center gap-1.5 text-neutral-400">
+                <span className="w-2 h-2 rounded-sm bg-indigo-500" />
+                Mensal
+              </span>
+              <span className="flex items-center gap-1.5 text-neutral-400">
+                <span className="w-2 h-2 rounded-sm bg-emerald-400" />
+                Anual
+              </span>
+              {peakMonth && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-medium">
+                  <Sparkles className="w-3 h-3" aria-hidden="true" />
+                  Pico em {peakMonth.fullLabel}:{' '}
+                  <span className="font-mono">{formatCurrency(peakMonth.total)}</span>
+                </span>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -68,7 +129,7 @@ export function CashflowProjectionCard({ projection, monthlyBudget, sectionRef }
         >
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
-              data={months}
+              data={chartData}
               margin={{ top: 8, right: 6, left: -18, bottom: 0 }}
               barCategoryGap="24%"
             >
@@ -90,7 +151,7 @@ export function CashflowProjectionCard({ projection, monthlyBudget, sectionRef }
                 tickFormatter={formatCompactAxisValue}
               />
               <Tooltip
-                content={<CashflowTooltip />}
+                content={resolveTooltipElement(isConsolidatedView)}
                 cursor={{ fill: 'rgba(255,255,255,0.04)' }}
               />
               {hasBudgetLine && (
@@ -101,18 +162,43 @@ export function CashflowProjectionCard({ projection, monthlyBudget, sectionRef }
                   strokeOpacity={0.65}
                 />
               )}
-              <Bar
-                dataKey="monthlyRecurring"
-                stackId="cashflow"
-                fill="#6366f1"
-                radius={[0, 0, 3, 3]}
-              />
-              <Bar
-                dataKey="annualRenewals"
-                stackId="cashflow"
-                fill="#10b981"
-                radius={[3, 3, 0, 0]}
-              />
+              {isConsolidatedView && (
+                <>
+                  <Bar
+                    dataKey="subscriptionsTotal"
+                    stackId="cashflow"
+                    fill="#6366f1"
+                    radius={[0, 0, 3, 3]}
+                  />
+                  <Bar
+                    dataKey="recurringBillsTotal"
+                    stackId="cashflow"
+                    fill="#06b6d4"
+                  />
+                  <Bar
+                    dataKey="debtInstallmentsTotal"
+                    stackId="cashflow"
+                    fill="#f59e0b"
+                    radius={[3, 3, 0, 0]}
+                  />
+                </>
+              )}
+              {!isConsolidatedView && (
+                <>
+                  <Bar
+                    dataKey="monthlyRecurring"
+                    stackId="cashflow"
+                    fill="#6366f1"
+                    radius={[0, 0, 3, 3]}
+                  />
+                  <Bar
+                    dataKey="annualRenewals"
+                    stackId="cashflow"
+                    fill="#10b981"
+                    radius={[3, 3, 0, 0]}
+                  />
+                </>
+              )}
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -120,7 +206,7 @@ export function CashflowProjectionCard({ projection, monthlyBudget, sectionRef }
 
       {!hasAnyProjectedSpend && (
         <div className="h-32 flex items-center justify-center text-xs text-neutral-500">
-          Adicione assinaturas para visualizar a projeção anual.
+          Adicione assinaturas, contas fixas ou parcelas para visualizar a projeção anual.
         </div>
       )}
     </section>
@@ -128,6 +214,62 @@ export function CashflowProjectionCard({ projection, monthlyBudget, sectionRef }
 }
 
 export default CashflowProjectionCard;
+
+function resolveInitialCashflowMode(hasConsolidatedExtras) {
+  if (hasConsolidatedExtras) return 'consolidated';
+  return 'subscriptions';
+}
+
+function resolveChartData(isConsolidatedView, consolidatedMonths, months) {
+  if (isConsolidatedView) return consolidatedMonths;
+  return months;
+}
+
+function resolveMonthTotal(isConsolidatedView, month) {
+  if (isConsolidatedView) return Number(month?.consolidatedTotal || 0);
+  return Number(month?.total || 0);
+}
+
+function resolveSubtitle(isConsolidatedView) {
+  if (isConsolidatedView) {
+    return 'Assinaturas + contas fixas recorrentes + parcelas de dívidas';
+  }
+  return 'Base mensal recorrente + picos de renovações anuais';
+}
+
+function resolveToggleBtnClass(isActive) {
+  if (isActive) return 'bg-neutral-800 text-white';
+  return 'text-neutral-400 hover:text-neutral-200';
+}
+
+function resolveTooltipElement(isConsolidatedView) {
+  if (isConsolidatedView) return <ConsolidatedCashflowTooltip />;
+  return <CashflowTooltip />;
+}
+
+function ConsolidatedCashflowTooltip({ active, payload }) {
+  const hasPayload = Boolean(active) && Boolean(payload?.length);
+  if (!hasPayload) return null;
+
+  const entry = payload[0].payload;
+  return (
+    <div className="bg-neutral-900 border border-white/10 rounded-lg p-2.5 shadow-xl text-[11px] space-y-1">
+      <p className="font-semibold text-white">{entry.fullLabel || entry.label}</p>
+      <p className="text-indigo-300 font-mono">
+        Assinaturas: {formatCurrency(entry.subscriptionsTotal)}
+      </p>
+      <p className="text-cyan-300 font-mono">
+        Contas Fixas: {formatCurrency(entry.recurringBillsTotal)}
+      </p>
+      <p className="text-amber-300 font-mono">
+        Parcelas: {formatCurrency(entry.debtInstallmentsTotal)}
+      </p>
+      <p className="text-white font-semibold font-mono pt-1 border-t border-white/10">
+        Total: {formatCurrency(entry.consolidatedTotal)}
+      </p>
+    </div>
+  );
+}
 
 function CashflowTooltip({ active, payload }) {
   const hasPayload = Boolean(active) && Boolean(payload?.length);
