@@ -98,18 +98,31 @@ export function useDebts({ session, cloudConfig }) {
         const localInstallments = loadLocalDebtInstallments();
         const localEntries = loadLocalDebtEntries();
 
-        for (const person of localCounterparties) {
-          upsertRemoteCounterparty(person, session, cloudConfig).catch(() => {});
-        }
-        for (const debt of localDebts) {
-          upsertRemoteDebt(debt, session, cloudConfig).catch(() => {});
-        }
-        upsertRemoteDebtInstallments(localInstallments, session, cloudConfig).catch(
-          () => {}
-        );
-        for (const entry of localEntries) {
-          upsertRemoteDebtEntry(entry, session, cloudConfig).catch(() => {});
-        }
+        Promise.all(
+          localCounterparties.map((person) =>
+            upsertRemoteCounterparty(person, session, cloudConfig)
+          )
+        )
+          .then(() =>
+            Promise.all(
+              localDebts.map((debt) =>
+                upsertRemoteDebt(debt, session, cloudConfig)
+              )
+            )
+          )
+          .then(() =>
+            Promise.all([
+              upsertRemoteDebtInstallments(
+                localInstallments,
+                session,
+                cloudConfig
+              ),
+              ...localEntries.map((entry) =>
+                upsertRemoteDebtEntry(entry, session, cloudConfig)
+              ),
+            ])
+          )
+          .catch(() => {});
       })
       .catch(() => {});
   }, [session, cloudConfig]);
@@ -178,7 +191,11 @@ export function useDebts({ session, cloudConfig }) {
       });
 
       setDebts((previous) => [normalizedDebt, ...previous]);
-      upsertRemoteDebt(normalizedDebt, session, cloudConfig).catch(() => {});
+      const debtSyncPromise = upsertRemoteDebt(
+        normalizedDebt,
+        session,
+        cloudConfig
+      );
 
       if (normalizedDebt.kind === 'formal') {
         const generated = generateFormalInstallments({
@@ -188,9 +205,11 @@ export function useDebts({ session, cloudConfig }) {
           firstDueDate: normalizedDebt.firstDueDate,
         });
         setDebtInstallments((previous) => [...previous, ...generated]);
-        upsertRemoteDebtInstallments(generated, session, cloudConfig).catch(
-          () => {}
-        );
+        debtSyncPromise
+          .then(() =>
+            upsertRemoteDebtInstallments(generated, session, cloudConfig)
+          )
+          .catch(() => {});
         return {
           debt: normalizedDebt,
           installments: generated,
@@ -209,13 +228,17 @@ export function useDebts({ session, cloudConfig }) {
           notes: normalizedDebt.notes || 'Saldo inicial',
         });
         setDebtEntries((previous) => [initialEntry, ...previous]);
-        upsertRemoteDebtEntry(initialEntry, session, cloudConfig).catch(() => {});
+        debtSyncPromise
+          .then(() => upsertRemoteDebtEntry(initialEntry, session, cloudConfig))
+          .catch(() => {});
         return {
           debt: normalizedDebt,
           installments: [],
           initialEntry,
         };
       }
+
+      debtSyncPromise.catch(() => {});
 
       return {
         debt: normalizedDebt,
