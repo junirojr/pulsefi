@@ -10,6 +10,14 @@
   "theme_color": "#0b0b0e",
   "lang": "pt-BR",
   "categories": ["finance", "productivity"],
+  "shortcuts": [
+    {
+      "name": "Lançamento Rápido",
+      "short_name": "Novo Gasto",
+      "description": "Registrar um novo gasto ou receita em 2 toques",
+      "url": "./?action=quick-expense"
+    }
+  ],
   "icons": [
     {
       "src": "./icons/icon-192.png",

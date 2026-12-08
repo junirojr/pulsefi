@@ -15,6 +15,9 @@ import {
   Smartphone,
   UserCircle2,
   Bell,
+  Eye,
+  EyeOff,
+  CloudAlert,
 } from 'lucide-react';
 import { WORKSPACES } from '../domain/constants';
 import { formatRateBR } from '../domain/formatters';
@@ -44,6 +47,10 @@ export function Header({
   onInstallPwa,
   cloudSession,
   syncStatus,
+  pendingSyncCount = 0,
+  onRetryPendingSync,
+  isPrivacyMode = false,
+  onTogglePrivacyMode,
   hasActiveAlerts,
   onOpenCloudModal,
 }) {
@@ -308,6 +315,37 @@ export function Header({
             )}
           </div>
 
+          {pendingSyncCount > 0 && onRetryPendingSync && (
+            <button
+              type="button"
+              onClick={onRetryPendingSync}
+              title="Algumas alterações não sincronizaram com a nuvem. Clique para reenviar."
+              className="min-h-[36px] sm:h-8 px-2.5 rounded-lg bg-amber-500/15 border border-amber-500/30 hover:bg-amber-500/25 text-amber-300 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+            >
+              <CloudAlert className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {pendingSyncCount} pendente(s) • Reenviar
+              </span>
+              <span className="sm:hidden">{pendingSyncCount}</span>
+            </button>
+          )}
+
+          {onTogglePrivacyMode && (
+            <button
+              type="button"
+              onClick={onTogglePrivacyMode}
+              aria-pressed={isPrivacyMode}
+              aria-label="Alternar Modo Privacidade (Shift+P)"
+              title="Modo Privacidade — ocultar valores (Shift+P)"
+              className={`min-h-[38px] min-w-[38px] sm:h-8 sm:w-8 sm:min-h-0 sm:min-w-0 rounded-lg border active:scale-[0.98] transition-all flex items-center justify-center ${resolvePrivacyButtonClass(
+                isPrivacyMode
+              )}`}
+            >
+              {isPrivacyMode && <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />}
+              {!isPrivacyMode && <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => onOpenCloudModal('alerts')}
@@ -432,4 +470,11 @@ function resolveAccountButtonClass(cloudSession) {
 function resolveRefreshSpinnerClass(isFetchingRate) {
   if (isFetchingRate) return 'animate-spin';
   return '';
+}
+
+function resolvePrivacyButtonClass(isPrivacyMode) {
+  if (isPrivacyMode) {
+    return 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25';
+  }
+  return 'bg-neutral-900 border-white/[0.08] text-neutral-400 hover:text-white hover:bg-neutral-850 hover:border-white/20';
 }

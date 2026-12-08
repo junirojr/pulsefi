@@ -20,6 +20,7 @@ import {
   Target,
   TrendingUp,
   LayoutDashboard,
+  CreditCard,
 } from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
@@ -77,6 +78,10 @@ import { usePwaInstall } from './hooks/usePwaInstall';
 import { useCloudAuthSync } from './hooks/useCloudAuthSync';
 import { useAlerts } from './hooks/useAlerts';
 import { useToast } from './hooks/useToast';
+import { usePrivacyMode } from './hooks/usePrivacyMode';
+import { useSyncStatus } from './hooks/useSyncStatus';
+import { useCreditCards } from './hooks/useCreditCards';
+import { useCategoryBudgets } from './hooks/useCategoryBudgets';
 import { Header } from './components/Header';
 import { FinancialSummaryCard } from './components/FinancialSummaryCard';
 import { UpcomingBillsCard } from './components/UpcomingBillsCard';
@@ -130,6 +135,21 @@ const InvestmentMovementModal = lazy(() =>
 );
 const ConsolidatedKpisCard = lazy(() =>
   import('./components/ConsolidatedKpisCard')
+);
+const CreditCardsPanel = lazy(() =>
+  import('./components/CreditCardsPanel').then((mod) => ({
+    default: mod.CreditCardsPanel,
+  }))
+);
+const CreditCardModal = lazy(() =>
+  import('./components/CreditCardModal').then((mod) => ({
+    default: mod.CreditCardModal,
+  }))
+);
+const CategoryBudgetsCard = lazy(() =>
+  import('./components/CategoryBudgetsCard').then((mod) => ({
+    default: mod.CategoryBudgetsCard,
+  }))
 );
 const DebtsPanel = lazy(() => import('./components/DebtsPanel'));
 const DebtModal = lazy(() => import('./components/DebtModal'));
@@ -349,6 +369,24 @@ export default function App() {
     tab: 'cloud',
     authMode: 'login',
   });
+  const [creditCardModalState, setCreditCardModalState] = useState({
+    isOpen: false,
+    editingCard: null,
+  });
+
+  const { isPrivacyMode, togglePrivacyMode } = usePrivacyMode();
+  const syncTelemetry = useSyncStatus();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('action') !== 'quick-expense') return;
+    setPlansViewMode('ledger');
+    setTransactionModalState({ isOpen: true, editingTransaction: null });
+    params.delete('action');
+    const nextSearch = params.toString();
+    const nextUrl = resolveCleanedUrl(window.location.pathname, nextSearch);
+    window.history.replaceState({}, '', nextUrl);
+  }, []);
 
   const searchInputRef = useRef(null);
   const subsSectionRef = useRef(null);
@@ -538,6 +576,32 @@ export default function App() {
       ),
     [ledger.transactions, cashflow.selectedMonth]
   );
+
+  const creditCardsState = useCreditCards({
+    session: cloudAuth.session,
+    cloudConfig: cloudAuth.cloudConfig,
+    selectedMonth: cashflow.selectedMonth,
+    transactions: ledger.transactions,
+    subscriptions: workspaceSubscriptions,
+    usdRate,
+  });
+
+  const categoryBudgetsState = useCategoryBudgets({
+    session: cloudAuth.session,
+    cloudConfig: cloudAuth.cloudConfig,
+    selectedMonth: cashflow.selectedMonth,
+    transactions: ledger.transactions,
+    payableBills: cashflow.payableBills,
+  });
+
+  const handleRetryPendingSync = useCallback(async () => {
+    const result = await syncTelemetry.retryAll();
+    if (result.remaining === 0) {
+      showToast('Todas as alterações pendentes foram sincronizadas!');
+      return;
+    }
+    showToast(`${result.remaining} alteração(ões) ainda pendente(s) de rede.`);
+  }, [syncTelemetry, showToast]);
 
   const recurringSuggestions = useMemo(
     () =>
@@ -1113,6 +1177,10 @@ export default function App() {
         onInstallPwa={handleInstallPwa}
         cloudSession={cloudAuth.session}
         syncStatus={cloudAuth.syncStatus}
+        pendingSyncCount={syncTelemetry.pendingCount}
+        onRetryPendingSync={handleRetryPendingSync}
+        isPrivacyMode={isPrivacyMode}
+        onTogglePrivacyMode={togglePrivacyMode}
         hasActiveAlerts={hasActiveAlerts}
         onOpenCloudModal={(tab) => setCloudModalState({ isOpen: true, tab })}
       />
@@ -1259,6 +1327,18 @@ export default function App() {
                 <button
                   type="button"
                   role="tab"
+                  aria-selected={plansViewMode === 'cards'}
+                  onClick={() => setPlansViewMode('cards')}
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
+                    plansViewMode === 'cards'
+                  )}`}
+                >
+                  <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                  Cartões
+                </button>
+                <button
+                  type="button"
+                  role="tab"
                   aria-selected={plansViewMode === 'ledger'}
                   onClick={() => setPlansViewMode('ledger')}
                   className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
@@ -1348,6 +1428,25 @@ export default function App() {
 
                 <Suspense
                   fallback={
+                    <div className="h-44 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                  }
+                >
+                  <CategoryBudgetsCard
+                    usage={categoryBudgetsState.usage}
+                    selectedMonth={cashflow.selectedMonth}
+                    onSaveBudget={(category, limit) => {
+                      categoryBudgetsState.saveCategoryBudget(category, limit);
+                      showToast(`Teto de ${category} salvo!`);
+                    }}
+                    onDeleteBudget={(budgetId) => {
+                      categoryBudgetsState.deleteCategoryBudget(budgetId);
+                      showToast('Teto removido.');
+                    }}
+                  />
+                </Suspense>
+
+                <Suspense
+                  fallback={
                     <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
                   }
                 >
@@ -1374,6 +1473,30 @@ export default function App() {
                   </Suspense>
                 )}
               </div>
+            )}
+
+            {plansViewMode === 'cards' && (
+              <Suspense
+                fallback={
+                  <div className="h-72 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
+                }
+              >
+                <CreditCardsPanel
+                  cards={creditCardsState.cards}
+                  overview={creditCardsState.overview}
+                  selectedMonth={cashflow.selectedMonth}
+                  onAddCard={() =>
+                    setCreditCardModalState({ isOpen: true, editingCard: null })
+                  }
+                  onEditCard={(card) =>
+                    setCreditCardModalState({ isOpen: true, editingCard: card })
+                  }
+                  onDeleteCard={(cardId) => {
+                    creditCardsState.deleteCard(cardId);
+                    showToast('Cartão removido.');
+                  }}
+                />
+              </Suspense>
             )}
 
             {plansViewMode === 'cashflow' && (
@@ -1907,9 +2030,45 @@ export default function App() {
         </Suspense>
       )}
 
+      {creditCardModalState.isOpen && (
+        <Suspense fallback={null}>
+          <CreditCardModal
+            isOpen={creditCardModalState.isOpen}
+            editingCard={creditCardModalState.editingCard}
+            onClose={() =>
+              setCreditCardModalState({ isOpen: false, editingCard: null })
+            }
+            onSave={(draft, existingId) => {
+              creditCardsState.saveCard(draft, existingId);
+              showToast('Cartão salvo com sucesso!');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {!showWelcomeHero && (
+        <button
+          type="button"
+          onClick={() =>
+            setTransactionModalState({ isOpen: true, editingTransaction: null })
+          }
+          aria-label="Lançamento rápido no extrato"
+          title="Lançamento rápido (novo gasto ou receita)"
+          className="fixed bottom-20 sm:bottom-6 right-5 z-40 h-12 px-4 rounded-full bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-semibold text-xs shadow-xl shadow-emerald-500/20 inline-flex items-center gap-1.5 active:scale-95 transition-all"
+        >
+          <Plus className="w-4 h-4" aria-hidden="true" />
+          <span>Lançamento</span>
+        </button>
+      )}
+
       <Toast toast={toast} onDismiss={dismissToast} />
     </div>
   );
+}
+
+function resolveCleanedUrl(pathname, search) {
+  if (search) return `${pathname}?${search}`;
+  return pathname;
 }
 
 function selectSubscriptionsByWorkspace(subscriptions, activeWorkspace) {
