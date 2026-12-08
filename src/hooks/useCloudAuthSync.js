@@ -7,6 +7,7 @@ import {
   loadSavedSession,
   saveCloudConfig,
   saveSession,
+  updateUserDisplayName,
 } from '../services/cloudSyncService';
 
 const AUTO_SYNC_DEBOUNCE_MS = 900;
@@ -201,6 +202,21 @@ export function useCloudAuthSync({
     }
   }, [session, subscriptions, usdRate, monthlyBudget, cloudConfig]);
 
+  const updateDisplayName = useCallback(
+    async (nextDisplayName) => {
+      if (!session) return null;
+      const updatedSession = await updateUserDisplayName(
+        session,
+        nextDisplayName,
+        cloudConfig
+      );
+      setSession(updatedSession);
+      saveSession(updatedSession);
+      return updatedSession;
+    },
+    [session, cloudConfig]
+  );
+
   const deleteAccountAndData = useCallback(async () => {
     if (!session) return { deletedAuthAccount: false };
     setIsAuthLoading(true);
@@ -225,6 +241,7 @@ export function useCloudAuthSync({
     signInWithGoogle,
     signOut,
     syncNow,
+    updateDisplayName,
     deleteAccountAndData,
   };
 }

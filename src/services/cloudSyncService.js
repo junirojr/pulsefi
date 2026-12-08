@@ -148,13 +148,62 @@ export async function consumeOAuthRedirectSession(cloudConfig) {
   return {
     uid: supabaseUser.id,
     email: supabaseUser.email,
-    displayName:
-      supabaseUser.user_metadata?.full_name || supabaseUser.email.split('@')[0],
+    displayName: resolveSupabaseDisplayName(supabaseUser),
     provider: 'supabase',
     authMethod: resolveRedirectAuthMethod(redirectType),
     token: accessToken,
     refreshToken,
   };
+}
+
+export async function updateUserDisplayName(session, rawName, cloudConfig) {
+  const cleanName = String(rawName || '').trim().slice(0, 60);
+  if (cleanName.length < 2) {
+    throw new Error('Digite um nome com pelo menos 2 caracteres.');
+  }
+
+  if (session?.provider === 'supabase') {
+    supabaseDriver.assertConfig(cloudConfig);
+    const response = await executeSupabaseAuthedFetch(
+      session,
+      cloudConfig,
+      '/auth/v1/user',
+      {
+        method: 'PUT',
+        extraHeaders: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          data: {
+            display_name: cleanName,
+            full_name: cleanName,
+          },
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      const errorPayload = await response.json().catch(() => ({}));
+      throw new Error(
+        errorPayload?.msg ||
+          errorPayload?.message ||
+          'Erro ao atualizar nome na nuvem.'
+      );
+    }
+  }
+
+  return {
+    ...session,
+    displayName: cleanName,
+  };
+}
+
+function resolveSupabaseDisplayName(supabaseUser) {
+  const metaName =
+    supabaseUser?.user_metadata?.display_name ||
+    supabaseUser?.user_metadata?.full_name;
+  if (typeof metaName === 'string' && metaName.trim().length > 0) {
+    return metaName.trim().slice(0, 60);
+  }
+  return String(supabaseUser?.email || 'Usuário').split('@')[0];
 }
 
 function resolveRedirectAuthMethod(redirectType) {
@@ -562,7 +611,7 @@ function buildSupabaseSession(authPayload) {
   return {
     uid: authPayload.user.id,
     email: authPayload.user.email,
-    displayName: authPayload.user.email.split('@')[0],
+    displayName: resolveSupabaseDisplayName(authPayload.user),
     provider: 'supabase',
     authMethod: 'email',
     token: authPayload.access_token,
