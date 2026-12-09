@@ -1,94 +1,82 @@
 import React, { useState, useMemo } from 'react';
 import {
   Check,
-  Plus,
   Sparkles,
   UserCircle2,
   LogIn,
   AlertTriangle,
   ArrowRight,
+  Upload,
+  Wallet,
+  CreditCard,
+  TrendingUp,
 } from 'lucide-react';
-import { POPULAR_SERVICES } from '../domain/serviceCatalog';
-import { convertToBRL } from '../domain/subscriptions';
-import { formatCurrency, formatRateBR } from '../domain/formatters';
 
-const SIMULATOR_SERVICE_NAMES = [
-  'Netflix',
-  'Spotify Premium',
-  'Amazon Prime',
-  'YouTube Premium',
-  'ChatGPT Plus',
-  'GitHub Copilot',
-  'iCloud+',
-  'SmartFit',
+const STARTER_FLOWS = [
+  {
+    id: 'import',
+    title: 'Importar meu extrato',
+    badge: 'Mais rápido',
+    description:
+      'Suba PDF, OFX, CSV ou Excel do banco e deixe as regras + IA categorizarem tudo.',
+    icon: Upload,
+  },
+  {
+    id: 'cashflow',
+    title: 'Calcular sobra do mês',
+    badge: 'Recomendado',
+    description:
+      'Cadastre renda e contas fixas para acompanhar sua Sobra Prevista em tempo real.',
+    icon: Wallet,
+  },
+  {
+    id: 'cards',
+    title: 'Controlar cartões e assinaturas',
+    badge: 'Parcelas',
+    description:
+      'Veja faturas futuras, parcelas no cartão e receba alertas antes de cobrar.',
+    icon: CreditCard,
+  },
+  {
+    id: 'wealth',
+    title: 'Metas, dívidas e investimentos',
+    badge: 'Patrimônio',
+    description:
+      'Organize reserva de emergência, quitação de dívidas e carteira em um só painel.',
+    icon: TrendingUp,
+  },
 ];
 
 /**
- * First-run landing hero paired with a live-calculating subscription checklist.
- * Explains PulseFi's purpose in seconds and lets newcomers import selected services.
+ * First-run landing hero with a goal-oriented starter flow selector.
+ * Presents PulseFi as a full personal finance + AI platform and routes newcomers
+ * straight into their chosen workflow.
  */
 export function WelcomeHeroChecklist({
-  usdRate,
-  onCreateAccountWithServices,
-  onTryGuestWithServices,
+  onCreateAccountWithFlow,
+  onTryGuestWithFlow,
   onOpenLogin,
   onSkipToDashboard,
 }) {
-  const simulatorServices = useMemo(
+  const [selectedFlowId, setSelectedFlowId] = useState('cashflow');
+
+  const activeFlow = useMemo(
     () =>
-      SIMULATOR_SERVICE_NAMES.map((name) =>
-        POPULAR_SERVICES.find((service) => service.name === name)
-      ).filter(Boolean),
-    []
+      STARTER_FLOWS.find((flow) => flow.id === selectedFlowId) ||
+      STARTER_FLOWS[0],
+    [selectedFlowId]
   );
-
-  const [selectedNames, setSelectedNames] = useState([
-    'Netflix',
-    'Spotify Premium',
-    'ChatGPT Plus',
-  ]);
-
-  const selectedServices = useMemo(
-    () =>
-      simulatorServices.filter((service) =>
-        selectedNames.includes(service.name)
-      ),
-    [simulatorServices, selectedNames]
-  );
-
-  const estimatedMonthlyBRL = useMemo(
-    () =>
-      selectedServices.reduce(
-        (sum, service) =>
-          sum + convertToBRL(service.price, service.currency, usdRate),
-        0
-      ),
-    [selectedServices, usdRate]
-  );
-
-  const estimatedAnnualBRL = estimatedMonthlyBRL * 12;
-
-  const toggleServiceSelection = (serviceName) => {
-    setSelectedNames((previous) => {
-      if (previous.includes(serviceName)) {
-        return previous.filter((item) => item !== serviceName);
-      }
-      return [...previous, serviceName];
-    });
-  };
-
-  const signupButtonLabel = resolveSignupButtonLabel(selectedServices.length);
 
   return (
     <section
       aria-labelledby="welcome-hero-heading"
       className="bg-neutral-900/80 border border-white/[0.08] rounded-2xl p-5 sm:p-8 subtle-ring grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-start"
     >
-      {/* Left column: Value proposition + account entry */}
+      {/* Left column: General personal finance value proposition */}
       <div className="lg:col-span-5 space-y-5">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs font-medium text-emerald-300">
           <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-          PulseFi • Controle de Assinaturas
+          PulseFi • Finanças Pessoais com IA
         </div>
 
         <div className="space-y-2.5">
@@ -96,179 +84,165 @@ export function WelcomeHeroChecklist({
             id="welcome-hero-heading"
             className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight font-display"
           >
-            Descubra quanto você realmente gasta com assinaturas todo mês.
+            Saiba para onde vai seu dinheiro — e quanto sobra no fim do mês.
           </h2>
           <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed">
-            Marque ao lado o que você já paga para simular seu gasto anual na hora — depois crie sua conta gratuita para salvar e receber alertas de vencimento.
+            Reúna extrato bancário, contas, cartões, assinaturas, dívidas, metas e investimentos em um só painel — sem planilhas complicadas.
           </p>
         </div>
 
         <ul className="space-y-2 text-xs text-neutral-200" role="list">
-          <li className="flex items-center gap-2">
-            <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
-            <span>Alertas 7 dias antes de cobrar no cartão</span>
+          <li className="flex items-start gap-2">
+            <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              <strong className="text-white">Sobra Prevista:</strong> veja quanto vai sobrar após contas, parcelas e assinaturas
+            </span>
           </li>
-          <li className="flex items-center gap-2">
-            <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
-            <span>Planos em US$ convertidos em R$ automaticamente</span>
+          <li className="flex items-start gap-2">
+            <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              <strong className="text-white">Importe em segundos:</strong> PDF, OFX, CSV, Excel ou foto de recibo com IA
+            </span>
           </li>
-          <li className="flex items-center gap-2">
-            <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
-            <span>Sincronizado na nuvem (LGPD) entre celular e PC</span>
+          <li className="flex items-start gap-2">
+            <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              <strong className="text-white">Assistente IA:</strong> tire dúvidas sobre qualquer mês e categorize tudo rápido
+            </span>
+          </li>
+          <li className="flex items-start gap-2">
+            <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              <strong className="text-white">Privacidade (LGPD):</strong> sincronizado na nuvem entre celular e PC
+            </span>
           </li>
         </ul>
 
-        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-2.5 text-xs text-amber-100/90 leading-relaxed">
+        <div className="rounded-xl bg-amber-500/[0.06] border border-amber-500/20 p-3 flex items-start gap-2 text-[11px] text-amber-200/90 leading-relaxed">
           <AlertTriangle
-            className="w-4 h-4 text-amber-400 shrink-0 mt-0.5"
+            className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5"
             aria-hidden="true"
           />
           <span>
-            <strong className="font-semibold text-amber-300">Aviso:</strong> sem conta criada, seus dados ficam apenas neste navegador e podem ser perdidos ao limpar o cache.
+            <strong>Aviso:</strong> sem conta criada, seus dados ficam apenas neste navegador e podem ser perdidos ao limpar o cache.
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+        <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
             type="button"
             onClick={onOpenLogin}
-            className="min-h-[38px] px-4 py-2 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-white/10 text-xs font-medium text-neutral-200 hover:text-white inline-flex items-center gap-1.5 transition-colors"
+            className="min-h-[40px] px-4 py-2 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-white/10 text-xs font-medium text-neutral-200 inline-flex items-center gap-1.5 transition-colors"
           >
             <LogIn className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
             Já tenho conta (Entrar)
           </button>
+
           <button
             type="button"
             onClick={onSkipToDashboard}
-            className="min-h-[38px] px-3 py-2 rounded-lg text-xs text-neutral-400 hover:text-white inline-flex items-center gap-1 transition-colors"
+            className="min-h-[40px] px-2 py-2 text-xs text-neutral-400 hover:text-white inline-flex items-center gap-1 transition-colors"
           >
-            <span>Pular e ir ao painel</span>
-            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            Pular e ir ao painel
+            <ArrowRight className="w-3 h-3" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {/* Right column: Interactive live checklist simulator */}
-      <div className="lg:col-span-7 rounded-xl bg-neutral-950/80 border border-white/[0.08] p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold text-white">
-              Quais destes você paga hoje?
-            </h3>
-            <p className="text-xs text-neutral-400 mt-0.5">
-              Clique para marcar ou desmarcar — o cálculo atualiza na hora.
-            </p>
-          </div>
-          <span className="px-2.5 py-1 rounded-md bg-neutral-900 border border-white/[0.08] text-[11px] font-mono text-neutral-300">
-            US$ 1 = R$ {formatRateBR(usdRate)}
-          </span>
+      {/* Right column: Interactive starter flow selector (Option B) */}
+      <div className="lg:col-span-7 bg-neutral-950/70 border border-white/[0.08] rounded-xl p-4 sm:p-5 space-y-4">
+        <div>
+          <h3 className="text-sm font-semibold text-white">
+            Como você quer começar no PulseFi?
+          </h3>
+          <p className="text-[11px] text-neutral-400 mt-0.5">
+            Escolha seu objetivo principal — você pode usar todos os módulos depois.
+          </p>
         </div>
 
         <div
-          role="group"
-          aria-label="Serviços populares para simular"
-          className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+          role="radiogroup"
+          aria-label="Escolha por onde começar no PulseFi"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
         >
-          {simulatorServices.map((service) => {
-            const isSelected = selectedNames.includes(service.name);
-            const cardClass = resolveServiceChipClass(isSelected);
+          {STARTER_FLOWS.map((flow) => {
+            const isSelected = flow.id === selectedFlowId;
+            const IconComponent = flow.icon;
 
             return (
               <button
-                key={service.name}
+                key={flow.id}
                 type="button"
-                aria-pressed={isSelected}
-                onClick={() => toggleServiceSelection(service.name)}
-                className={`min-h-[48px] px-3 py-2.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-all ${cardClass}`}
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => setSelectedFlowId(flow.id)}
+                className={`p-3.5 rounded-xl border text-left space-y-2 transition-all ${resolveFlowCardClass(
+                  isSelected
+                )}`}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <SelectionIcon isSelected={isSelected} />
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-white truncate">
-                      {service.name}
-                    </p>
-                    <p className="text-[11px] text-neutral-500 truncate">
-                      {service.category}
-                    </p>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${resolveFlowIconWrapClass(
+                        isSelected
+                      )}`}
+                    >
+                      <IconComponent className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <span className="text-xs font-semibold text-white truncate">
+                      {flow.title}
+                    </span>
                   </div>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[10px] font-medium text-emerald-300 shrink-0">
+                    {flow.badge}
+                  </span>
                 </div>
-                <span className="text-xs font-mono font-semibold text-neutral-200 shrink-0 tabular-nums">
-                  {formatCurrency(service.price, service.currency)}
-                </span>
+                <p className="text-[11px] text-neutral-400 leading-relaxed">
+                  {flow.description}
+                </p>
               </button>
             );
           })}
         </div>
 
-        <div className="p-4 rounded-xl bg-neutral-900/90 border border-white/[0.08] space-y-3.5">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs text-neutral-400">Seu gasto estimado</p>
-              <p className="text-2xl font-bold font-mono text-emerald-400 tabular-nums mt-0.5">
-                {formatCurrency(estimatedMonthlyBRL)}
-                <span className="text-xs font-normal text-neutral-500 font-sans">
-                  /mês
-                </span>
-              </p>
-            </div>
-            <div className="sm:text-right">
-              <p className="text-xs text-neutral-400">Impacto em 12 meses</p>
-              <p className="text-base font-bold font-mono text-white tabular-nums mt-0.5">
-                {formatCurrency(estimatedAnnualBRL)}
-                <span className="text-xs font-normal text-neutral-500 font-sans">
-                  /ano
-                </span>
-              </p>
-            </div>
-          </div>
+        <div className="rounded-lg bg-neutral-900/80 border border-white/[0.06] px-3 py-2.5 text-[11px] text-neutral-400">
+          <span className="font-semibold text-white">Fluxo selecionado: </span>
+          <span>{activeFlow.description}</span>
+        </div>
 
-          <div className="flex flex-col sm:flex-row gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => onCreateAccountWithServices(selectedServices)}
-              className="flex-1 min-h-[42px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-neutral-950 font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-all shadow-sm"
-            >
-              <UserCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{signupButtonLabel}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onTryGuestWithServices(selectedServices)}
-              className="min-h-[42px] px-4 py-2 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-white/10 text-xs font-medium text-neutral-300 hover:text-white transition-colors"
-            >
-              Testar sem conta
-            </button>
-          </div>
+        <div className="flex flex-col sm:flex-row gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => onCreateAccountWithFlow(activeFlow.id)}
+            className="flex-1 min-h-[42px] px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <UserCircle2 className="w-4 h-4" aria-hidden="true" />
+            <span>Criar conta e abrir: {activeFlow.title}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onTryGuestWithFlow(activeFlow.id)}
+            className="min-h-[42px] px-4 py-2.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-white/10 text-xs font-medium text-neutral-200 transition-colors"
+          >
+            Testar sem conta
+          </button>
         </div>
       </div>
     </section>
   );
 }
 
-function SelectionIcon({ isSelected }) {
+function resolveFlowCardClass(isSelected) {
   if (isSelected) {
-    return (
-      <span className="w-4 h-4 rounded bg-emerald-500 text-neutral-950 flex items-center justify-center shrink-0">
-        <Check className="w-3 h-3 stroke-[3]" aria-hidden="true" />
-      </span>
-    );
+    return 'bg-emerald-500/10 border-emerald-500/45 shadow-sm';
   }
-  return (
-    <span className="w-4 h-4 rounded bg-neutral-800 border border-white/10 text-neutral-400 flex items-center justify-center shrink-0">
-      <Plus className="w-3 h-3" aria-hidden="true" />
-    </span>
-  );
+  return 'bg-neutral-900/70 border-white/[0.08] hover:border-white/20';
 }
 
-function resolveServiceChipClass(isSelected) {
+function resolveFlowIconWrapClass(isSelected) {
   if (isSelected) {
-    return 'bg-neutral-900 border-emerald-500/60 ring-1 ring-emerald-500/40';
+    return 'bg-emerald-500 text-neutral-950';
   }
-  return 'bg-neutral-900/50 border-white/[0.07] opacity-80 hover:opacity-100 hover:border-white/20';
-}
-
-function resolveSignupButtonLabel(selectedCount) {
-  if (selectedCount === 1) return 'Criar conta grátis e salvar (1)';
-  if (selectedCount > 1) return `Criar conta grátis e salvar (${selectedCount})`;
-  return 'Criar conta grátis';
+  return 'bg-neutral-800 text-neutral-400';
 }
