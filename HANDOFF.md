@@ -81,6 +81,7 @@
   - Fontes self-hosted (`@fontsource/geist`, `@fontsource/inter`, `@fontsource/jetbrains-mono`), CSP estrita em `vite.config.js`, workflow manual OWASP ZAP (`.github/workflows/zap-baseline.yml`), `supabase/schema.sql` consolidado com todas as tabelas (Ondas 1–10) e exclusão LGPD completa.
   - **Clean Architecture & Engenharia:** cliente REST único (`src/services/supabaseRestClient.js`), modularização de `App.jsx` (`appHelpers.js`, `useAppModals.js`, `MainNavigationTabs.jsx`, `DashboardTabView.jsx`, `SubscriptionsTabView.jsx`, `AppModalsHost.jsx`), `CloudAccountModal.jsx` (`src/components/cloud/*`) e `cloudSyncService.js` (`src/services/cloud/*`).
   - **Toolchain & Gates:** Vite 6 + Vitest 3 (`0` vulnerabilidades em produção), ESLint 9 (`eslint.config.js` com regras de Explicit Flow Coding), `tsc -p jsconfig.json --noEmit`, testes de serviços/hooks e Playwright smoke E2E integrado no `.github/workflows/deploy.yml`.
+  - **Documentação (OKF & GitHub Wiki):** hub técnico em [`docs/README.md`](docs/README.md), arquitetura/DER/segurança em `docs/architecture/`, 6 ADRs em `docs/adr/`, runbooks em `docs/runbooks/`, governança (`CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`) e Wiki em `wiki/` sincronizada via `.github/workflows/sync-wiki.yml`.
 
 ---
 
