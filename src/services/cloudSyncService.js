@@ -6,6 +6,7 @@ import {
 } from './storageService';
 
 const LOCAL_CLOUD_MIRROR_PREFIX = 'pulsefi_cloud_sandbox_';
+const PKCE_VERIFIER_STORAGE_KEY = 'pulsefi_oauth_pkce_verifier';
 
 export function isManagedCloudBuild() {
   const provider = import.meta.env.VITE_CLOUD_PROVIDER || 'local';
@@ -75,6 +76,11 @@ export function clearAccountLocalStorage() {
   removeStorageKey(STORAGE_KEYS.INVESTMENTS);
   removeStorageKey(STORAGE_KEYS.INVESTMENT_MOVEMENTS);
   removeStorageKey(STORAGE_KEYS.INVESTMENT_TARGETS);
+  removeStorageKey(STORAGE_KEYS.CREDIT_CARDS);
+  removeStorageKey(STORAGE_KEYS.CATEGORY_BUDGETS);
+  removeStorageKey(STORAGE_KEYS.CARD_INSTALLMENTS);
+  removeStorageKey(STORAGE_KEYS.BANK_ACCOUNTS);
+  removeStorageKey(STORAGE_KEYS.SHARED_EXPENSES);
   removeStorageKey(STORAGE_KEYS.USD_RATE);
   removeStorageKey(STORAGE_KEYS.MONTHLY_BUDGET);
   removeStorageKey(STORAGE_KEYS.ALERT_PREFS);
@@ -120,7 +126,71 @@ export function inspectAuthRedirectStatus() {
   return { kind: 'none' };
 }
 
+export async function revokeSupabaseSession(session, cloudConfig) {
+  if (
+    session?.provider !== 'supabase' ||
+    !session?.token ||
+    !cloudConfig?.supabaseUrl ||
+    !cloudConfig?.supabaseAnonKey
+  ) {
+    return;
+  }
+
+  try {
+    const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
+    await fetch(`${baseUrl}/auth/v1/logout`, {
+      method: 'POST',
+      headers: {
+        apikey: cloudConfig.supabaseAnonKey,
+        Authorization: `Bearer ${session.token}`,
+      },
+    });
+  } catch {
+    // Network errors must never block local sign-out cleanup.
+  }
+}
+
 export async function consumeOAuthRedirectSession(cloudConfig) {
+  const searchParams = new URLSearchParams(window.location.search);
+  const authCode = searchParams.get('code');
+  const hasSupabaseConfig =
+    Boolean(cloudConfig.supabaseUrl) && Boolean(cloudConfig.supabaseAnonKey);
+
+  if (authCode && hasSupabaseConfig) {
+    const codeVerifier = readPkceVerifier();
+    clearPkceVerifier();
+    if (!codeVerifier) {
+      cleanAuthUrlParams();
+      return null;
+    }
+
+    const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
+    const tokenResponse = await fetch(
+      `${baseUrl}/auth/v1/token?grant_type=pkce`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: cloudConfig.supabaseAnonKey,
+        },
+        body: JSON.stringify({
+          auth_code: authCode,
+          code_verifier: codeVerifier,
+        }),
+      }
+    );
+
+    cleanAuthUrlParams();
+    if (!tokenResponse.ok) return null;
+    const tokenPayload = await tokenResponse.json();
+    if (!tokenPayload?.access_token || !tokenPayload?.user) return null;
+
+    return {
+      ...buildSupabaseSession(tokenPayload),
+      authMethod: 'google',
+    };
+  }
+
   if (!window.location.hash.includes('access_token=')) return null;
 
   const hashParams = new URLSearchParams(window.location.hash.slice(1));
@@ -128,9 +198,7 @@ export async function consumeOAuthRedirectSession(cloudConfig) {
   const refreshToken = hashParams.get('refresh_token');
   const redirectType = hashParams.get('type');
   const hasSupabaseCredentials =
-    Boolean(accessToken) &&
-    Boolean(cloudConfig.supabaseUrl) &&
-    Boolean(cloudConfig.supabaseAnonKey);
+    Boolean(accessToken) && hasSupabaseConfig;
 
   if (!hasSupabaseCredentials) return null;
 
@@ -218,6 +286,7 @@ function cleanAuthUrlParams() {
   url.searchParams.delete('email_confirmed');
   url.searchParams.delete('error');
   url.searchParams.delete('error_description');
+  url.searchParams.delete('code');
   url.hash = '';
   const nextSearch = url.searchParams.toString();
   const nextPath = buildCleanedUrlPath(url.pathname, nextSearch);
@@ -494,8 +563,12 @@ const supabaseDriver = {
     supabaseDriver.assertConfig(cloudConfig);
     const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
     const redirectTarget = encodeURIComponent(window.location.href.split('#')[0]);
+    const { verifier, challenge } = await generatePkcePair();
+    savePkceVerifier(verifier);
     window.location.assign(
-      `${baseUrl}/auth/v1/authorize?provider=google&redirect_to=${redirectTarget}`
+      `${baseUrl}/auth/v1/authorize?provider=google&redirect_to=${redirectTarget}&code_challenge=${encodeURIComponent(
+        challenge
+      )}&code_challenge_method=s256`
     );
     return null;
   },
@@ -607,6 +680,51 @@ const CLOUD_DRIVERS = {
 
 function trimTrailingSlashes(rawUrl) {
   return rawUrl.replace(/\/+$/, '');
+}
+
+function savePkceVerifier(verifier) {
+  try {
+    sessionStorage.setItem(PKCE_VERIFIER_STORAGE_KEY, verifier);
+  } catch {
+    // Ignore storage unavailability in restricted contexts
+  }
+}
+
+function readPkceVerifier() {
+  try {
+    return sessionStorage.getItem(PKCE_VERIFIER_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function clearPkceVerifier() {
+  try {
+    sessionStorage.removeItem(PKCE_VERIFIER_STORAGE_KEY);
+  } catch {
+    // Ignore storage unavailability in restricted contexts
+  }
+}
+
+async function generatePkcePair() {
+  const randomBytes = new Uint8Array(32);
+  crypto.getRandomValues(randomBytes);
+  const verifier = encodeBase64Url(randomBytes);
+  const encodedVerifier = new TextEncoder().encode(verifier);
+  const digestBuffer = await crypto.subtle.digest('SHA-256', encodedVerifier);
+  const challenge = encodeBase64Url(new Uint8Array(digestBuffer));
+  return { verifier, challenge };
+}
+
+function encodeBase64Url(bytes) {
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += 1) {
+    binary += String.fromCharCode(bytes[index]);
+  }
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 }
 
 function buildSupabaseSession(authPayload) {

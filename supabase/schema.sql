@@ -3,7 +3,11 @@
 
 create table if not exists public.pulsefi_states (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  subscriptions jsonb not null default '[]'::jsonb,
+  subscriptions jsonb not null default '[]'::jsonb check (
+    jsonb_typeof(subscriptions) = 'array'
+    and jsonb_array_length(subscriptions) <= 500
+    and pg_column_size(subscriptions) <= 524288
+  ),
   usd_rate numeric not null default 5.80,
   monthly_budget numeric,
   updated_at timestamptz not null default now()
@@ -14,38 +18,58 @@ alter table public.pulsefi_states enable row level security;
 drop policy if exists "Users can read own PulseFi state" on public.pulsefi_states;
 create policy "Users can read own PulseFi state"
   on public.pulsefi_states
-  for select
+  for select to authenticated
   using (auth.uid() = user_id);
 
 drop policy if exists "Users can insert own PulseFi state" on public.pulsefi_states;
 create policy "Users can insert own PulseFi state"
   on public.pulsefi_states
-  for insert
+  for insert to authenticated
   with check (auth.uid() = user_id);
 
 drop policy if exists "Users can update own PulseFi state" on public.pulsefi_states;
 create policy "Users can update own PulseFi state"
   on public.pulsefi_states
-  for update
+  for update to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
 drop policy if exists "Users can delete own PulseFi state" on public.pulsefi_states;
 create policy "Users can delete own PulseFi state"
   on public.pulsefi_states
-  for delete
+  for delete to authenticated
   using (auth.uid() = user_id);
 
 -- LGPD Art. 18, VI: allows an authenticated user to permanently delete their own account and data.
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   new.updated_at = timezone('utc', now());
   return new;
 end;
 $$;
+
+create or replace function public.is_mfa_satisfied()
+returns boolean
+language sql
+stable
+security definer
+set search_path = auth, public
+as $$
+  select coalesce(auth.jwt()->>'aal', 'aal1') = 'aal2'
+    or not exists (
+      select 1
+        from auth.mfa_factors
+       where user_id = auth.uid()
+         and status = 'verified'
+    );
+$$;
+
+revoke all on function public.is_mfa_satisfied() from public;
+grant execute on function public.is_mfa_satisfied() to authenticated;
 
 -- Wave 1: Expected monthly incomes
 create table if not exists public.expected_incomes (
@@ -300,12 +324,27 @@ create policy "debts_select_own"
 drop policy if exists "debts_insert_own" on public.debts;
 create policy "debts_insert_own"
   on public.debts for insert to authenticated
-  with check (auth.uid() = user_id);
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.counterparties c
+       where c.id = counterparty_id
+         and c.user_id = auth.uid()
+    )
+  );
 
 drop policy if exists "debts_update_own" on public.debts;
 create policy "debts_update_own"
   on public.debts for update to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.counterparties c
+       where c.id = counterparty_id
+         and c.user_id = auth.uid()
+    )
+  );
 
 drop policy if exists "debts_delete_own" on public.debts;
 create policy "debts_delete_own"
@@ -355,12 +394,27 @@ create policy "debt_installments_select_own"
 drop policy if exists "debt_installments_insert_own" on public.debt_installments;
 create policy "debt_installments_insert_own"
   on public.debt_installments for insert to authenticated
-  with check (auth.uid() = user_id);
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.debts d
+       where d.id = debt_id
+         and d.user_id = auth.uid()
+    )
+  );
 
 drop policy if exists "debt_installments_update_own" on public.debt_installments;
 create policy "debt_installments_update_own"
   on public.debt_installments for update to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.debts d
+       where d.id = debt_id
+         and d.user_id = auth.uid()
+    )
+  );
 
 drop policy if exists "debt_installments_delete_own" on public.debt_installments;
 create policy "debt_installments_delete_own"
@@ -400,12 +454,27 @@ create policy "debt_entries_select_own"
 drop policy if exists "debt_entries_insert_own" on public.debt_entries;
 create policy "debt_entries_insert_own"
   on public.debt_entries for insert to authenticated
-  with check (auth.uid() = user_id);
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.debts d
+       where d.id = debt_id
+         and d.user_id = auth.uid()
+    )
+  );
 
 drop policy if exists "debt_entries_update_own" on public.debt_entries;
 create policy "debt_entries_update_own"
   on public.debt_entries for update to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.debts d
+       where d.id = debt_id
+         and d.user_id = auth.uid()
+    )
+  );
 
 drop policy if exists "debt_entries_delete_own" on public.debt_entries;
 create policy "debt_entries_delete_own"
@@ -575,12 +644,27 @@ create policy "investment_movements_select_own"
 drop policy if exists "investment_movements_insert_own" on public.investment_movements;
 create policy "investment_movements_insert_own"
   on public.investment_movements for insert to authenticated
-  with check (auth.uid() = user_id);
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.investments i
+       where i.id = investment_id
+         and i.user_id = auth.uid()
+    )
+  );
 
 drop policy if exists "investment_movements_update_own" on public.investment_movements;
 create policy "investment_movements_update_own"
   on public.investment_movements for update to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.investments i
+       where i.id = investment_id
+         and i.user_id = auth.uid()
+    )
+  );
 
 drop policy if exists "investment_movements_delete_own" on public.investment_movements;
 create policy "investment_movements_delete_own"
@@ -599,6 +683,9 @@ begin
   current_user_id := auth.uid();
   if current_user_id is null then
     raise exception 'Not authenticated';
+  end if;
+  if not public.is_mfa_satisfied() then
+    raise exception 'MFA required';
   end if;
 
   delete from public.ai_usage_monthly where user_id = current_user_id;
@@ -665,6 +752,9 @@ begin
   if current_user_id is null then
     raise exception 'Not authenticated';
   end if;
+  if not public.is_mfa_satisfied() then
+    raise exception 'MFA required';
+  end if;
 
   if p_month_key is null or p_month_key !~ '^\d{4}-\d{2}$' then
     raise exception 'Invalid month_key format';
@@ -730,6 +820,9 @@ begin
   if current_user_id is null then
     raise exception 'Not authenticated';
   end if;
+  if not public.is_mfa_satisfied() then
+    raise exception 'MFA required';
+  end if;
 
   if p_month_key is null or p_month_key !~ '^\d{4}-\d{2}$' then
     raise exception 'Invalid month_key format';
@@ -755,3 +848,32 @@ $$;
 
 revoke all on function public.get_ai_quota(text, integer) from public;
 grant execute on function public.get_ai_quota(text, integer) to authenticated;
+
+-- Enforce MFA (AAL2) across all tables when the user has a verified TOTP factor
+do $$
+declare
+  tbl text;
+  tables text[] := array[
+    'pulsefi_states',
+    'expected_incomes',
+    'payable_bills',
+    'transactions',
+    'counterparties',
+    'debts',
+    'debt_installments',
+    'debt_entries',
+    'savings_goals',
+    'categorization_rules',
+    'investments',
+    'investment_movements',
+    'ai_usage_monthly'
+  ];
+begin
+  foreach tbl in array tables loop
+    execute format('drop policy if exists "enforce_mfa_if_enrolled" on public.%I', tbl);
+    execute format(
+      'create policy "enforce_mfa_if_enrolled" on public.%I as restrictive for all to authenticated using (public.is_mfa_satisfied()) with check (public.is_mfa_satisfied())',
+      tbl
+    );
+  end loop;
+end $$;

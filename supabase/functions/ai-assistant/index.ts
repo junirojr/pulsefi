@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const DEFAULT_ALLOWED_ORIGINS = [
-  'https://junirojr.github.io',
+const DEFAULT_ALLOWED_ORIGINS = ['https://junirojr.github.io'];
+const LOCAL_DEV_ORIGINS = [
   'http://localhost:5173',
   'http://localhost:4173',
   'http://127.0.0.1:5173',
@@ -24,11 +24,16 @@ const MAX_IMAGE_BASE64_CHARS = 2_800_000;
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 function resolveAllowedOrigins() {
+  const allowLocal = Deno.env.get('ALLOW_LOCAL_ORIGINS') === 'true';
   const extra = String(Deno.env.get('ALLOWED_ORIGINS') || '')
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean);
-  return new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra]);
+  return new Set([
+    ...DEFAULT_ALLOWED_ORIGINS,
+    ...(allowLocal ? LOCAL_DEV_ORIGINS : []),
+    ...extra,
+  ]);
 }
 
 function resolveCorsForRequest(req) {
@@ -179,7 +184,7 @@ async function callGemini({
   responseSchema,
   maxOutputTokens,
 }) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const generationConfig = {
     temperature: 0.2,
@@ -207,7 +212,10 @@ async function callGemini({
 
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+    },
     body: JSON.stringify(requestBody),
   });
 
@@ -415,6 +423,48 @@ async function handleParseReceiptAction({ geminiApiKey, geminiModel, payload }) 
   return { data: { receipt: parsed } };
 }
 
+function validateActionPayload(action, payload) {
+  if (action === 'chat') {
+    const question = String(payload?.question || '').trim().slice(0, MAX_QUESTION_CHARS);
+    if (!question) {
+      return { errorStatus: 400, errorBody: { error: 'INVALID_INPUT', message: 'Pergunta vazia.' } };
+    }
+    return null;
+  }
+
+  if (action === 'categorize_batch') {
+    const rawDescriptions = Array.isArray(payload?.descriptions) ? payload.descriptions : [];
+    const descriptions = rawDescriptions
+      .map((item) => escapeXmlDelimiters(String(item || '').trim().slice(0, 120)))
+      .filter(Boolean)
+      .slice(0, MAX_BATCH_DESCRIPTIONS);
+    if (descriptions.length === 0) {
+      return { errorStatus: 400, errorBody: { error: 'INVALID_INPUT', message: 'Nenhuma descrição informada.' } };
+    }
+    const categories = Array.isArray(payload?.categories)
+      ? payload.categories.map((cat) => String(cat || '').trim()).filter(Boolean).slice(0, 40)
+      : [];
+    if (categories.length === 0) {
+      return { errorStatus: 400, errorBody: { error: 'INVALID_INPUT', message: 'Lista de categorias inválida.' } };
+    }
+    return null;
+  }
+
+  if (action === 'parse_receipt') {
+    const imageBase64 = String(payload?.imageBase64 || '').trim();
+    const mimeType = String(payload?.mimeType || 'image/jpeg').trim();
+    if (!imageBase64 || imageBase64.length > MAX_IMAGE_BASE64_CHARS) {
+      return { errorStatus: 400, errorBody: { error: 'INVALID_IMAGE', message: 'Imagem ausente ou muito grande (máx 2MB).' } };
+    }
+    if (!ALLOWED_IMAGE_MIMES.has(mimeType)) {
+      return { errorStatus: 400, errorBody: { error: 'INVALID_IMAGE_TYPE', message: 'Formato de imagem não suportado.' } };
+    }
+    return null;
+  }
+
+  return null;
+}
+
 Deno.serve(async (req) => {
   const cors = resolveCorsForRequest(req);
   if (!cors.allowed) {
@@ -502,6 +552,11 @@ Deno.serve(async (req) => {
     );
   }
 
+  const validationError = validateActionPayload(action, payload);
+  if (validationError) {
+    return jsonResponse(validationError.errorBody, validationError.errorStatus, cors.headers);
+  }
+
   const { data: quotaResult, error: consumeError } = await supabase.rpc('consume_ai_quota', {
     p_month_key: monthKey,
     p_limit: monthlyLimit,
@@ -550,10 +605,11 @@ Deno.serve(async (req) => {
       cors.headers
     );
   } catch (err) {
+    console.error('[ai-assistant] upstream error:', err);
     return jsonResponse(
       {
         error: 'AI_UPSTREAM_ERROR',
-        message: err instanceof Error ? err.message : 'Falha ao consultar o provedor de IA.',
+        message: 'Falha ao consultar o provedor de IA. Tente novamente.',
         quota: quotaResult,
       },
       502,

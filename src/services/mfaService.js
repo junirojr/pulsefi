@@ -12,6 +12,37 @@ export function canManageSupabaseMfa(session, cloudConfig) {
   );
 }
 
+export function decodeJwtAal(token) {
+  if (typeof token !== 'string' || !token) return 'aal1';
+  const parts = token.split('.');
+  if (parts.length !== 3 || !parts[1]) return 'aal1';
+
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(
+      base64.length + ((4 - (base64.length % 4)) % 4),
+      '='
+    );
+    const jsonText =
+      typeof atob === 'function'
+        ? atob(padded)
+        : Buffer.from(padded, 'base64').toString('utf8');
+    const payload = JSON.parse(jsonText);
+    return payload?.aal === 'aal2' ? 'aal2' : 'aal1';
+  } catch {
+    return 'aal1';
+  }
+}
+
+export async function getVerifiedTotpFactor(session, cloudConfig) {
+  try {
+    const factors = await listMfaFactors(session, cloudConfig);
+    return factors.find((factor) => factor?.status === 'verified') || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function listMfaFactors(session, cloudConfig) {
   if (!canManageSupabaseMfa(session, cloudConfig)) return [];
 

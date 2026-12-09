@@ -286,6 +286,9 @@ export default function App() {
   const clearGoalsRef = useRef(() => {});
   const clearRulesRef = useRef(() => {});
   const clearInvestmentsRef = useRef(() => {});
+  const clearCreditCardsRef = useRef(() => {});
+  const clearCategoryBudgetsRef = useRef(() => {});
+  const clearWave9Ref = useRef(() => {});
 
   const handleClearLocalSessionState = useCallback(() => {
     clearAll();
@@ -297,6 +300,9 @@ export default function App() {
     clearGoalsRef.current();
     clearRulesRef.current();
     clearInvestmentsRef.current();
+    clearCreditCardsRef.current();
+    clearCategoryBudgetsRef.current();
+    clearWave9Ref.current();
     setDismissedRecurrenceIds([]);
     removeStorageKey(STORAGE_KEYS.DISMISSED_RECURRENCES);
     resetRate();
@@ -406,6 +412,11 @@ export default function App() {
     tab: 'cloud',
     authMode: 'login',
   });
+
+  useEffect(() => {
+    if (!cloudAuth.pendingMfaChallenge) return;
+    setCloudModalState({ isOpen: true, tab: 'cloud', authMode: 'login' });
+  }, [cloudAuth.pendingMfaChallenge]);
   const [creditCardModalState, setCreditCardModalState] = useState({
     isOpen: false,
     editingCard: null,
@@ -565,6 +576,8 @@ export default function App() {
     selectedMonth: cashflow.selectedMonth,
   });
 
+  clearWave9Ref.current = wave9.resetWave9State;
+
   const aiAssistant = useAiAssistant({
     session: cloudAuth.session,
     cloudConfig: cloudAuth.cloudConfig,
@@ -665,6 +678,8 @@ export default function App() {
     usdRate,
   });
 
+  clearCreditCardsRef.current = creditCardsState.resetAllCreditCards;
+
   const monthComparison = useMemo(
     () =>
       calculateMonthOverMonthComparison({
@@ -718,6 +733,8 @@ export default function App() {
     transactions: ledger.transactions,
     payableBills: cashflow.payableBills,
   });
+
+  clearCategoryBudgetsRef.current = categoryBudgetsState.resetAllCategoryBudgets;
 
   const handleRetryPendingSync = useCallback(async () => {
     const result = await syncTelemetry.retryAll();

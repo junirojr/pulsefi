@@ -11,6 +11,7 @@ import {
   extractValidatedBackupPayload,
 } from '../../services/transferService';
 import { clearAccountLocalStorage } from '../../services/cloudSyncService';
+import { decodeJwtAal } from '../../services/mfaService';
 
 describe('Chaos, Unpredictable User Inputs & Security Hardening', () => {
   describe('date boundary and malformed date resilience', () => {
@@ -110,6 +111,11 @@ describe('Chaos, Unpredictable User Inputs & Security Hardening', () => {
         '{"emailAddress":"userA@private.com","webhookSecret":"super-secret"}'
       );
       localStorage.setItem(STORAGE_KEYS.LAST_NOTIFIED, '2026-12-02');
+      localStorage.setItem(STORAGE_KEYS.CREDIT_CARDS, '[{"id":"c1"}]');
+      localStorage.setItem(STORAGE_KEYS.CATEGORY_BUDGETS, '[{"id":"b1"}]');
+      localStorage.setItem(STORAGE_KEYS.CARD_INSTALLMENTS, '[{"id":"i1"}]');
+      localStorage.setItem(STORAGE_KEYS.BANK_ACCOUNTS, '[{"id":"a1"}]');
+      localStorage.setItem(STORAGE_KEYS.SHARED_EXPENSES, '[{"id":"s1"}]');
 
       clearAccountLocalStorage();
 
@@ -118,6 +124,27 @@ describe('Chaos, Unpredictable User Inputs & Security Hardening', () => {
       expect(localStorage.getItem(STORAGE_KEYS.MONTHLY_BUDGET)).toBeNull();
       expect(localStorage.getItem(STORAGE_KEYS.ALERT_PREFS)).toBeNull();
       expect(localStorage.getItem(STORAGE_KEYS.LAST_NOTIFIED)).toBeNull();
+      expect(localStorage.getItem(STORAGE_KEYS.CREDIT_CARDS)).toBeNull();
+      expect(localStorage.getItem(STORAGE_KEYS.CATEGORY_BUDGETS)).toBeNull();
+      expect(localStorage.getItem(STORAGE_KEYS.CARD_INSTALLMENTS)).toBeNull();
+      expect(localStorage.getItem(STORAGE_KEYS.BANK_ACCOUNTS)).toBeNull();
+      expect(localStorage.getItem(STORAGE_KEYS.SHARED_EXPENSES)).toBeNull();
+    });
+  });
+
+  describe('MFA JWT AAL claim decoding', () => {
+    it('extracts aal2 and aal1 from valid JWT payloads and falls back to aal1 on invalid tokens', () => {
+      const makeJwt = (payloadObj) => {
+        const header = Buffer.from(JSON.stringify({ alg: 'HS256' })).toString('base64url');
+        const payload = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
+        return `${header}.${payload}.sig`;
+      };
+
+      expect(decodeJwtAal(makeJwt({ sub: 'u1', aal: 'aal2' }))).toBe('aal2');
+      expect(decodeJwtAal(makeJwt({ sub: 'u1', aal: 'aal1' }))).toBe('aal1');
+      expect(decodeJwtAal(makeJwt({ sub: 'u1' }))).toBe('aal1');
+      expect(decodeJwtAal('not-a-jwt')).toBe('aal1');
+      expect(decodeJwtAal(null)).toBe('aal1');
     });
   });
 });

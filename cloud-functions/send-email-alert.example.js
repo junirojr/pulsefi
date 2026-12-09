@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto';
+
 /**
  * Hardened serverless email alert handler (Node 20+ / Vercel / Cloud Functions).
  *
@@ -23,7 +25,7 @@ export default async function sendEmailAlertHandler(request, response) {
 
   const expectedSecret = process.env.WEBHOOK_SECRET;
   const providedSecret = request.headers['x-pulsefi-secret'];
-  const isAuthorized = Boolean(expectedSecret) && providedSecret === expectedSecret;
+  const isAuthorized = isSecretMatch(expectedSecret, providedSecret);
   if (!isAuthorized) {
     return response.status(401).json({ error: 'Unauthorized webhook request' });
   }
@@ -55,4 +57,19 @@ export default async function sendEmailAlertHandler(request, response) {
   }
 
   return response.status(200).json({ ok: true });
+}
+
+function isSecretMatch(expectedSecret, providedSecret) {
+  if (typeof expectedSecret !== 'string' || typeof providedSecret !== 'string') {
+    return false;
+  }
+  if (!expectedSecret || !providedSecret) {
+    return false;
+  }
+  const expectedBuffer = Buffer.from(expectedSecret, 'utf8');
+  const providedBuffer = Buffer.from(providedSecret, 'utf8');
+  if (expectedBuffer.length !== providedBuffer.length) {
+    return false;
+  }
+  return timingSafeEqual(expectedBuffer, providedBuffer);
 }

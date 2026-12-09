@@ -11,7 +11,12 @@ import {
 /**
  * TOTP 2FA enrollment & management panel inside CloudAccountModal.
  */
-export function MfaSecuritySection({ session, cloudConfig, onShowToast }) {
+export function MfaSecuritySection({
+  session,
+  cloudConfig,
+  onShowToast,
+  onUpgradeSession,
+}) {
   const [factors, setFactors] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [enrollment, setEnrollment] = useState(null);
@@ -61,7 +66,13 @@ export function MfaSecuritySection({ session, cloudConfig, onShowToast }) {
     setErrorMessage('');
     setIsLoading(true);
     try {
-      await verifyTotpFactor(session, cloudConfig, enrollment.factorId, codeDraft);
+      const verifyData = await verifyTotpFactor(
+        session,
+        cloudConfig,
+        enrollment.factorId,
+        codeDraft
+      );
+      onUpgradeSession?.(verifyData);
       setEnrollment(null);
       setCodeDraft('');
       await loadFactors();

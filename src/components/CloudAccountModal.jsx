@@ -119,10 +119,14 @@ export function CloudAccountModal({
             cloudConfig={cloudAuth.cloudConfig}
             onUpdateCloudConfig={cloudAuth.updateCloudConfig}
             session={cloudAuth.session}
+            pendingMfaChallenge={cloudAuth.pendingMfaChallenge}
             syncStatus={cloudAuth.syncStatus}
             lastSyncedAt={cloudAuth.lastSyncedAt}
             isAuthLoading={cloudAuth.isAuthLoading}
             onSignInWithEmail={cloudAuth.signInWithEmail}
+            onCompleteMfaLogin={cloudAuth.completeMfaLogin}
+            onCancelMfaLogin={cloudAuth.cancelMfaLogin}
+            onUpgradeSession={cloudAuth.upgradeSessionTokens}
             onSignInWithGoogle={cloudAuth.signInWithGoogle}
             onSignOut={cloudAuth.signOut}
             onSyncNow={cloudAuth.syncNow}
@@ -158,10 +162,14 @@ function CloudTab({
   cloudConfig,
   onUpdateCloudConfig,
   session,
+  pendingMfaChallenge,
   syncStatus,
   lastSyncedAt,
   isAuthLoading,
   onSignInWithEmail,
+  onCompleteMfaLogin,
+  onCancelMfaLogin,
+  onUpgradeSession,
   onSignInWithGoogle,
   onSignOut,
   onSyncNow,
@@ -184,6 +192,7 @@ function CloudTab({
   const [isEditingName, setIsEditingName] = useState(false);
   const [displayNameDraft, setDisplayNameDraft] = useState('');
   const [isSavingName, setIsSavingName] = useState(false);
+  const [mfaCodeDraft, setMfaCodeDraft] = useState('');
 
   const handleStartEditName = () => {
     setErrorMessage(null);
@@ -223,12 +232,32 @@ function CloudTab({
         password,
         authMode === 'signup'
       );
+      if (authResult?.mfaRequired) {
+        onShowToast('Digite o código do seu autenticador (2FA).');
+        setPassword('');
+        return;
+      }
       onShowToast(resolvePostLoginToast(authResult.action));
       setEmail('');
       setPassword('');
       setAcceptedPrivacyPolicy(false);
     } catch (authError) {
       setErrorMessage(authError.message || 'Falha na autenticação.');
+    }
+  };
+
+  const handleMfaSubmit = async (formEvent) => {
+    formEvent.preventDefault();
+    if (!onCompleteMfaLogin) return;
+    setErrorMessage(null);
+    try {
+      const mfaResult = await onCompleteMfaLogin(mfaCodeDraft);
+      setMfaCodeDraft('');
+      setEmail('');
+      setPassword('');
+      onShowToast(resolvePostLoginToast(mfaResult?.action));
+    } catch (mfaError) {
+      setErrorMessage(mfaError?.message || 'Código 2FA inválido.');
     }
   };
 
@@ -535,6 +564,7 @@ function CloudTab({
             session={session}
             cloudConfig={cloudConfig}
             onShowToast={onShowToast}
+            onUpgradeSession={onUpgradeSession}
           />
 
           {/* LGPD Art. 18, VI — Right to erasure */}
@@ -579,7 +609,64 @@ function CloudTab({
         </div>
       )}
 
-      {!session && (
+      {!session && pendingMfaChallenge && (
+        <form onSubmit={handleMfaSubmit} className="space-y-3">
+          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/25 space-y-1">
+            <p className="text-xs font-semibold text-white">
+              Verificação em 2 Fatores (2FA)
+            </p>
+            <p className="text-[11px] text-neutral-300">
+              Digite o código de 6 dígitos do seu aplicativo autenticador para concluir o acesso.
+            </p>
+          </div>
+
+          <div>
+            <label
+              htmlFor="cloud-mfa-code"
+              className="block text-[11px] font-medium text-neutral-300 mb-1"
+            >
+              Código do autenticador
+            </label>
+            <input
+              id="cloud-mfa-code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              required
+              autoFocus
+              value={mfaCodeDraft}
+              onChange={(changeEvent) => setMfaCodeDraft(changeEvent.target.value)}
+              placeholder="000000"
+              className="w-full min-h-[40px] bg-neutral-950 border border-white/10 rounded-lg py-2 px-3 text-xs text-white font-mono tracking-widest placeholder-neutral-600 focus:outline-none focus:border-white/40"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={isAuthLoading}
+              onClick={() => {
+                setMfaCodeDraft('');
+                setErrorMessage(null);
+                onCancelMfaLogin?.();
+              }}
+              className="flex-1 min-h-[40px] py-2 rounded-lg bg-neutral-950 border border-white/10 hover:border-white/25 text-xs font-medium text-neutral-300 disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={isAuthLoading}
+              className="flex-1 min-h-[40px] py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-semibold text-xs disabled:opacity-50"
+            >
+              Verificar 2FA
+            </button>
+          </div>
+        </form>
+      )}
+
+      {!session && !pendingMfaChallenge && (
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs">
             <div className="flex gap-2">

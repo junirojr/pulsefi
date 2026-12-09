@@ -46,6 +46,9 @@ begin
   if current_user_id is null then
     raise exception 'Not authenticated';
   end if;
+  if not public.is_mfa_satisfied() then
+    raise exception 'MFA required';
+  end if;
 
   if p_month_key is null or p_month_key !~ '^\d{4}-\d{2}$' then
     raise exception 'Invalid month_key format';
@@ -111,6 +114,9 @@ begin
   if current_user_id is null then
     raise exception 'Not authenticated';
   end if;
+  if not public.is_mfa_satisfied() then
+    raise exception 'MFA required';
+  end if;
 
   if p_month_key is null or p_month_key !~ '^\d{4}-\d{2}$' then
     raise exception 'Invalid month_key format';
@@ -150,6 +156,9 @@ begin
   current_user_id := auth.uid();
   if current_user_id is null then
     raise exception 'Not authenticated';
+  end if;
+  if not public.is_mfa_satisfied() then
+    raise exception 'MFA required';
   end if;
 
   delete from public.ai_usage_monthly where user_id = current_user_id;

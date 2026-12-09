@@ -5,10 +5,16 @@ import {
   getCloudDriver,
   getInitialCloudConfig,
   loadSavedSession,
+  revokeSupabaseSession,
   saveCloudConfig,
   saveSession,
   updateUserDisplayName,
 } from '../services/cloudSyncService';
+import {
+  decodeJwtAal,
+  getVerifiedTotpFactor,
+  verifyTotpFactor,
+} from '../services/mfaService';
 
 const AUTO_SYNC_DEBOUNCE_MS = 900;
 
@@ -28,6 +34,7 @@ export function useCloudAuthSync({
   const [syncStatus, setSyncStatus] = useState(resolveInitialSyncStatus);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
+  const [pendingMfaChallenge, setPendingMfaChallenge] = useState(null);
 
   const activeUidRef = useRef(session?.uid || null);
   const skipNextAutoSyncRef = useRef(false);
@@ -73,8 +80,13 @@ export function useCloudAuthSync({
 
   useEffect(() => {
     consumeOAuthRedirectSession(cloudConfig)
-      .then((oauthSession) => {
+      .then(async (oauthSession) => {
         if (!oauthSession) return undefined;
+        const mfaChallenge = await maybeRequireMfa(oauthSession, cloudConfig);
+        if (mfaChallenge) {
+          setPendingMfaChallenge(mfaChallenge);
+          return undefined;
+        }
         setSession(oauthSession);
         saveSession(oauthSession);
         return hydrateFromRemote(oauthSession, cloudConfig);
@@ -140,6 +152,14 @@ export function useCloudAuthSync({
           password,
           isSignUp
         );
+        if (!isSignUp) {
+          const mfaChallenge = await maybeRequireMfa(nextSession, cloudConfig);
+          if (mfaChallenge) {
+            setPendingMfaChallenge(mfaChallenge);
+            return { mfaRequired: true };
+          }
+        }
+        setPendingMfaChallenge(null);
         setSession(nextSession);
         saveSession(nextSession);
         const syncAction = await hydrateFromRemote(nextSession, cloudConfig);
@@ -149,6 +169,58 @@ export function useCloudAuthSync({
       }
     },
     [cloudConfig, hydrateFromRemote]
+  );
+
+  const completeMfaLogin = useCallback(
+    async (code) => {
+      if (!pendingMfaChallenge) {
+        throw new Error('Nenhum desafio 2FA pendente.');
+      }
+      setIsAuthLoading(true);
+      try {
+        const verifyData = await verifyTotpFactor(
+          pendingMfaChallenge.session,
+          cloudConfig,
+          pendingMfaChallenge.factorId,
+          code
+        );
+        const upgradedSession = {
+          ...pendingMfaChallenge.session,
+          token: verifyData?.access_token || pendingMfaChallenge.session.token,
+          refreshToken:
+            verifyData?.refresh_token || pendingMfaChallenge.session.refreshToken,
+        };
+        setPendingMfaChallenge(null);
+        setSession(upgradedSession);
+        saveSession(upgradedSession);
+        const syncAction = await hydrateFromRemote(upgradedSession, cloudConfig);
+        return { session: upgradedSession, action: syncAction };
+      } finally {
+        setIsAuthLoading(false);
+      }
+    },
+    [pendingMfaChallenge, cloudConfig, hydrateFromRemote]
+  );
+
+  const cancelMfaLogin = useCallback(() => {
+    if (pendingMfaChallenge?.session) {
+      revokeSupabaseSession(pendingMfaChallenge.session, cloudConfig);
+    }
+    setPendingMfaChallenge(null);
+  }, [pendingMfaChallenge, cloudConfig]);
+
+  const upgradeSessionTokens = useCallback(
+    (verifyData) => {
+      if (!session || !verifyData?.access_token) return;
+      const upgraded = {
+        ...session,
+        token: verifyData.access_token,
+        refreshToken: verifyData.refresh_token || session.refreshToken,
+      };
+      setSession(upgraded);
+      saveSession(upgraded);
+    },
+    [session]
   );
 
   const signInWithGoogle = useCallback(async () => {
@@ -169,6 +241,8 @@ export function useCloudAuthSync({
 
   const signOut = useCallback(() => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    revokeSupabaseSession(session, cloudConfig);
+    setPendingMfaChallenge(null);
     activeUidRef.current = null;
     skipNextAutoSyncRef.current = true;
     setSession(null);
@@ -177,7 +251,7 @@ export function useCloudAuthSync({
     if (onClearLocalSessionState) onClearLocalSessionState();
     setSyncStatus('local');
     setLastSyncedAt(null);
-  }, [onClearLocalSessionState]);
+  }, [session, cloudConfig, onClearLocalSessionState]);
 
   const syncNow = useCallback(async () => {
     if (!session) return null;
@@ -234,15 +308,35 @@ export function useCloudAuthSync({
     cloudConfig,
     updateCloudConfig,
     session,
+    pendingMfaChallenge,
     syncStatus,
     lastSyncedAt,
     isAuthLoading,
     signInWithEmail,
+    completeMfaLogin,
+    cancelMfaLogin,
+    upgradeSessionTokens,
     signInWithGoogle,
     signOut,
     syncNow,
     updateDisplayName,
     deleteAccountAndData,
+  };
+}
+
+async function maybeRequireMfa(candidateSession, activeConfig) {
+  if (candidateSession?.provider !== 'supabase') return null;
+  if (decodeJwtAal(candidateSession.token) === 'aal2') return null;
+
+  const verifiedFactor = await getVerifiedTotpFactor(
+    candidateSession,
+    activeConfig
+  );
+  if (!verifiedFactor?.id) return null;
+
+  return {
+    session: candidateSession,
+    factorId: verifiedFactor.id,
   };
 }
 
