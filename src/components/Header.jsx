@@ -147,7 +147,7 @@ export function Header({
             className="hidden lg:flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-neutral-900/90 border border-white/[0.08] text-xs text-neutral-400 hover:text-neutral-200 hover:border-white/15 transition-all w-48 text-left"
           >
             <Search className="w-3.5 h-3.5 text-neutral-500" aria-hidden="true" />
-            <span className="truncate">Buscar serviço...</span>
+            <span className="truncate">Buscar no painel...</span>
             <kbd className="ml-auto font-mono text-[10px] bg-neutral-800 text-neutral-400 px-1.5 py-0.5 rounded border border-white/5">
               ⌘K
             </kbd>

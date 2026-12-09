@@ -1116,39 +1116,25 @@ export default function App() {
     }
   };
 
-  const applyCatalogSelection = (selectedServices) => {
-    if (!Array.isArray(selectedServices) || selectedServices.length === 0) return;
-
-    const importedSubscriptions = selectedServices.map((service, index) =>
-      normalizeSubscription({
-        id: `catalog_${Date.now()}_${index}`,
-        name: service.name,
-        price: service.price,
-        currency: service.currency,
-        cycle: service.cycle,
-        category: service.category,
-        workspace: 'Pessoal',
-        dueDate: getOffsetDate(7 + index * 3),
-        cardMeta: DEFAULT_PAYMENT_METHOD,
-        manageUrl: service.manageUrl || '',
-      })
-    );
-    replaceAll(importedSubscriptions);
+  const resolveInitialViewForFlow = (flowId) => {
+    if (flowId === 'import') return 'ledger';
+    if (flowId === 'cashflow') return 'cashflow';
+    if (flowId === 'cards') return 'cards';
+    if (flowId === 'wealth') return 'goals';
+    return 'dashboard';
   };
 
-  const handleCreateAccountWithServices = (selectedServices) => {
-    applyCatalogSelection(selectedServices);
+  const handleCreateAccountWithFlow = (flowId) => {
+    setPlansViewMode(resolveInitialViewForFlow(flowId));
     setHasDismissedWelcome(true);
     setCloudModalState({ isOpen: true, tab: 'cloud', authMode: 'signup' });
   };
 
-  const handleTryGuestWithServices = (selectedServices) => {
-    applyCatalogSelection(selectedServices);
+  const handleTryGuestWithFlow = (flowId) => {
+    setPlansViewMode(resolveInitialViewForFlow(flowId));
     setHasDismissedWelcome(true);
-    if (selectedServices.length > 0) {
-      showToast(
-        `${selectedServices.length} assinatura(s) adicionada(s)! Crie uma conta para salvar na nuvem.`
-      );
+    if (flowId === 'import') {
+      setIsStatementImportOpen(true);
     }
   };
 
@@ -1314,9 +1300,8 @@ export default function App() {
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-36 sm:pb-24 lg:pb-12">
         {showWelcomeHero && (
           <WelcomeHeroChecklist
-            usdRate={usdRate}
-            onCreateAccountWithServices={handleCreateAccountWithServices}
-            onTryGuestWithServices={handleTryGuestWithServices}
+            onCreateAccountWithFlow={handleCreateAccountWithFlow}
+            onTryGuestWithFlow={handleTryGuestWithFlow}
             onOpenLogin={() =>
               setCloudModalState({ isOpen: true, tab: 'cloud', authMode: 'login' })
             }
