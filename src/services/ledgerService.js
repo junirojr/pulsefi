@@ -1,11 +1,17 @@
 import { STORAGE_KEYS } from '../domain/constants';
 import { normalizeTransaction } from '../domain/ledger';
-import { canSyncCashflowToSupabase } from './cashflowService';
 import {
   readStorageJSON,
   removeStorageKey,
   writeStorageJSON,
 } from './storageService';
+import {
+  canSyncToSupabase,
+  deleteSupabaseRow,
+  fetchSupabaseTable,
+  upsertSupabaseRow,
+  upsertSupabaseRows,
+} from './supabaseRestClient';
 
 /**
  * Hybrid localStorage + Supabase REST persistence for Wave 2 public.transactions.
@@ -26,40 +32,23 @@ export function clearLocalTransactions() {
 }
 
 export async function fetchRemoteTransactions(session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return null;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  const response = await fetch(
-    `${baseUrl}/rest/v1/transactions?user_id=eq.${uidFilter}&select=*&order=occurred_date.desc`,
-    { headers }
-  );
-
-  if (!response.ok) {
-    throw new Error('Falha ao carregar extrato da nuvem.');
-  }
-
-  const rawRows = await response.json();
-  if (!Array.isArray(rawRows)) return [];
-  return rawRows.map(normalizeTransaction);
+  return fetchSupabaseTable({
+    table: 'transactions',
+    order: 'occurred_date.desc',
+    normalizer: normalizeTransaction,
+    session,
+    cloudConfig,
+    errorMessage: 'Falha ao carregar extrato da nuvem.',
+  });
 }
 
 export async function upsertRemoteTransaction(transaction, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = {
-    ...buildSupabaseHeaders(session, cloudConfig),
-    'Content-Type': 'application/json',
-    Prefer: 'resolution=merge-duplicates',
-  };
-
-  await fetch(`${baseUrl}/rest/v1/transactions`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(toSupabaseTransactionRow(transaction, session.uid)),
+  await upsertSupabaseRow({
+    table: 'transactions',
+    payload: toSupabaseTransactionRow(transaction, session?.uid),
+    session,
+    cloudConfig,
+    throwOnError: false,
   });
 }
 
@@ -69,46 +58,26 @@ export async function upsertRemoteTransactionsBatch(
   cloudConfig
 ) {
   if (!Array.isArray(transactions) || transactions.length === 0) return;
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = {
-    ...buildSupabaseHeaders(session, cloudConfig),
-    'Content-Type': 'application/json',
-    Prefer: 'resolution=merge-duplicates',
-  };
+  if (!canSyncToSupabase(session, cloudConfig)) return;
 
   const rows = transactions.map((tx) => toSupabaseTransactionRow(tx, session.uid));
-  await fetch(`${baseUrl}/rest/v1/transactions`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(rows),
+  await upsertSupabaseRows({
+    table: 'transactions',
+    rows,
+    session,
+    cloudConfig,
+    throwOnError: false,
   });
 }
 
 export async function deleteRemoteTransaction(transactionId, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const idFilter = encodeURIComponent(transactionId);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  await fetch(
-    `${baseUrl}/rest/v1/transactions?id=eq.${idFilter}&user_id=eq.${uidFilter}`,
-    { method: 'DELETE', headers }
-  );
-}
-
-function buildSupabaseHeaders(session, cloudConfig) {
-  return {
-    apikey: cloudConfig.supabaseAnonKey,
-    Authorization: `Bearer ${session.token}`,
-  };
-}
-
-function trimTrailingSlashes(url) {
-  return String(url || '').replace(/\/+$/, '');
+  await deleteSupabaseRow({
+    table: 'transactions',
+    id: transactionId,
+    session,
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 function toSupabaseTransactionRow(transaction, userId) {

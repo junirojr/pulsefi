@@ -671,6 +671,167 @@ create policy "investment_movements_delete_own"
   on public.investment_movements for delete to authenticated
   using (auth.uid() = user_id);
 
+-- ============================================================================
+-- Wave 8: Credit Cards & Category Budgets
+-- ============================================================================
+create table if not exists public.credit_cards (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 1 and 80),
+  brand text not null default 'Mastercard' check (char_length(brand) <= 40),
+  last_four text not null default '' check (char_length(last_four) <= 4),
+  credit_limit numeric(14,2) not null default 0,
+  closing_day integer not null default 5 check (closing_day between 1 and 28),
+  due_day integer not null default 12 check (due_day between 1 and 28),
+  color text not null default '#8b5cf6' check (char_length(color) <= 20),
+  notes text not null default '' check (char_length(notes) <= 500),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.credit_cards enable row level security;
+
+drop policy if exists "Users manage own credit cards" on public.credit_cards;
+create policy "Users manage own credit cards"
+  on public.credit_cards
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "enforce_mfa_if_enrolled" on public.credit_cards;
+create policy "enforce_mfa_if_enrolled"
+  on public.credit_cards as restrictive
+  for all to authenticated
+  using (public.is_mfa_satisfied())
+  with check (public.is_mfa_satisfied());
+
+create index if not exists idx_credit_cards_user_id
+  on public.credit_cards(user_id);
+
+create table if not exists public.category_budgets (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  category text not null check (char_length(trim(category)) between 1 and 80),
+  monthly_limit numeric(14,2) not null default 0,
+  updated_at timestamptz not null default now(),
+  unique (user_id, category)
+);
+
+alter table public.category_budgets enable row level security;
+
+drop policy if exists "Users manage own category budgets" on public.category_budgets;
+create policy "Users manage own category budgets"
+  on public.category_budgets
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "enforce_mfa_if_enrolled" on public.category_budgets;
+create policy "enforce_mfa_if_enrolled"
+  on public.category_budgets as restrictive
+  for all to authenticated
+  using (public.is_mfa_satisfied())
+  with check (public.is_mfa_satisfied());
+
+create index if not exists idx_category_budgets_user_id
+  on public.category_budgets(user_id);
+
+-- ============================================================================
+-- Wave 9: Card Installments, Bank Accounts & Shared Expenses
+-- ============================================================================
+create table if not exists public.card_installments (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  card_id text not null check (char_length(card_id) <= 80),
+  description text not null check (char_length(trim(description)) between 1 and 120),
+  category text not null default 'Outros' check (char_length(trim(category)) between 1 and 80),
+  total_amount numeric(14,2) not null default 0,
+  installments_count integer not null default 2 check (installments_count between 2 and 48),
+  first_billing_month text not null check (char_length(first_billing_month) <= 10),
+  created_at timestamptz not null default now()
+);
+
+alter table public.card_installments enable row level security;
+
+drop policy if exists "Users manage own card installments" on public.card_installments;
+create policy "Users manage own card installments"
+  on public.card_installments
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "enforce_mfa_if_enrolled" on public.card_installments;
+create policy "enforce_mfa_if_enrolled"
+  on public.card_installments as restrictive
+  for all to authenticated
+  using (public.is_mfa_satisfied())
+  with check (public.is_mfa_satisfied());
+
+create index if not exists idx_card_installments_user_id
+  on public.card_installments(user_id);
+
+create table if not exists public.bank_accounts (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 1 and 80),
+  institution text not null default '' check (char_length(institution) <= 80),
+  account_type text not null default 'checking' check (char_length(account_type) <= 40),
+  balance numeric(14,2) not null default 0,
+  include_in_emergency boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.bank_accounts enable row level security;
+
+drop policy if exists "Users manage own bank accounts" on public.bank_accounts;
+create policy "Users manage own bank accounts"
+  on public.bank_accounts
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "enforce_mfa_if_enrolled" on public.bank_accounts;
+create policy "enforce_mfa_if_enrolled"
+  on public.bank_accounts as restrictive
+  for all to authenticated
+  using (public.is_mfa_satisfied())
+  with check (public.is_mfa_satisfied());
+
+create index if not exists idx_bank_accounts_user_id
+  on public.bank_accounts(user_id);
+
+create table if not exists public.shared_expenses (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  description text not null check (char_length(trim(description)) between 1 and 120),
+  partner_name text not null check (char_length(trim(partner_name)) between 1 and 80),
+  amount numeric(14,2) not null default 0,
+  split_percent integer not null default 50 check (split_percent between 1 and 99),
+  paid_by text not null default 'me' check (char_length(paid_by) <= 40),
+  occurred_date date not null,
+  status text not null default 'open' check (char_length(status) <= 20),
+  created_at timestamptz not null default now()
+);
+
+alter table public.shared_expenses enable row level security;
+
+drop policy if exists "Users manage own shared expenses" on public.shared_expenses;
+create policy "Users manage own shared expenses"
+  on public.shared_expenses
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "enforce_mfa_if_enrolled" on public.shared_expenses;
+create policy "enforce_mfa_if_enrolled"
+  on public.shared_expenses as restrictive
+  for all to authenticated
+  using (public.is_mfa_satisfied())
+  with check (public.is_mfa_satisfied());
+
+create index if not exists idx_shared_expenses_user_id
+  on public.shared_expenses(user_id);
+
 create or replace function public.delete_own_account()
 returns void
 language plpgsql
@@ -688,6 +849,11 @@ begin
     raise exception 'MFA required';
   end if;
 
+  delete from public.shared_expenses where user_id = current_user_id;
+  delete from public.bank_accounts where user_id = current_user_id;
+  delete from public.card_installments where user_id = current_user_id;
+  delete from public.category_budgets where user_id = current_user_id;
+  delete from public.credit_cards where user_id = current_user_id;
   delete from public.ai_usage_monthly where user_id = current_user_id;
   delete from public.investment_movements where user_id = current_user_id;
   delete from public.investments where user_id = current_user_id;

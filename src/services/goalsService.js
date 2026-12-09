@@ -1,11 +1,15 @@
 import { STORAGE_KEYS } from '../domain/constants';
 import { normalizeSavingsGoal } from '../domain/savingsGoals';
-import { canSyncCashflowToSupabase } from './cashflowService';
 import {
   readStorageJSON,
   removeStorageKey,
   writeStorageJSON,
 } from './storageService';
+import {
+  deleteSupabaseRow,
+  fetchSupabaseTable,
+  upsertSupabaseRow,
+} from './supabaseRestClient';
 
 /**
  * Hybrid localStorage + Supabase REST persistence for Wave 4 public.savings_goals.
@@ -26,66 +30,34 @@ export function clearLocalGoals() {
 }
 
 export async function fetchRemoteGoals(session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return null;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  const response = await fetch(
-    `${baseUrl}/rest/v1/savings_goals?user_id=eq.${uidFilter}&select=*&order=created_at.asc`,
-    { headers }
-  );
-
-  if (!response.ok) {
-    throw new Error('Falha ao carregar metas da nuvem.');
-  }
-
-  const rawRows = await response.json();
-  if (!Array.isArray(rawRows)) return [];
-  return rawRows.map(normalizeSavingsGoal);
+  return fetchSupabaseTable({
+    table: 'savings_goals',
+    order: 'created_at.asc',
+    normalizer: normalizeSavingsGoal,
+    session,
+    cloudConfig,
+    errorMessage: 'Falha ao carregar metas da nuvem.',
+  });
 }
 
 export async function upsertRemoteGoal(goal, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = {
-    ...buildSupabaseHeaders(session, cloudConfig),
-    'Content-Type': 'application/json',
-    Prefer: 'resolution=merge-duplicates',
-  };
-
-  await fetch(`${baseUrl}/rest/v1/savings_goals`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(toSupabaseGoalRow(goal, session.uid)),
+  await upsertSupabaseRow({
+    table: 'savings_goals',
+    payload: toSupabaseGoalRow(goal, session?.uid),
+    session,
+    cloudConfig,
+    throwOnError: false,
   });
 }
 
 export async function deleteRemoteGoal(goalId, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const idFilter = encodeURIComponent(goalId);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  await fetch(
-    `${baseUrl}/rest/v1/savings_goals?id=eq.${idFilter}&user_id=eq.${uidFilter}`,
-    { method: 'DELETE', headers }
-  );
-}
-
-function buildSupabaseHeaders(session, cloudConfig) {
-  return {
-    apikey: cloudConfig.supabaseAnonKey,
-    Authorization: `Bearer ${session.token}`,
-  };
-}
-
-function trimTrailingSlashes(url) {
-  return String(url || '').replace(/\/+$/, '');
+  await deleteSupabaseRow({
+    table: 'savings_goals',
+    id: goalId,
+    session,
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 function toSupabaseGoalRow(goal, userId) {

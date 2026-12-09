@@ -1,13 +1,25 @@
+// @ts-check
+
 import { STORAGE_KEYS } from '../domain/constants';
 import { normalizeCardInstallment } from '../domain/cardInstallments';
 import { normalizeBankAccount } from '../domain/bankAccounts';
 import { normalizeSharedExpense } from '../domain/sharedExpenses';
-import { canSyncCashflowToSupabase } from './cashflowService';
 import {
   readStorageJSON,
   removeStorageKey,
   writeStorageJSON,
 } from './storageService';
+import {
+  canSyncToSupabase,
+  deleteSupabaseRow,
+  fetchSupabaseTable,
+  upsertSupabaseRow,
+} from './supabaseRestClient';
+
+/**
+ * @typedef {import('./supabaseRestClient').SupabaseSession} SupabaseSession
+ * @typedef {import('./supabaseRestClient').SupabaseCloudConfig} SupabaseCloudConfig
+ */
 
 /**
  * Hybrid localStorage + Supabase REST persistence for Wave 9 tables:
@@ -17,6 +29,9 @@ import {
 export function loadLocalCardInstallments() {
   return loadList(STORAGE_KEYS.CARD_INSTALLMENTS, normalizeCardInstallment);
 }
+/**
+ * @param {any[]} list
+ */
 export function saveLocalCardInstallments(list) {
   writeStorageJSON(STORAGE_KEYS.CARD_INSTALLMENTS, list);
 }
@@ -24,6 +39,9 @@ export function saveLocalCardInstallments(list) {
 export function loadLocalBankAccounts() {
   return loadList(STORAGE_KEYS.BANK_ACCOUNTS, normalizeBankAccount);
 }
+/**
+ * @param {any[]} list
+ */
 export function saveLocalBankAccounts(list) {
   writeStorageJSON(STORAGE_KEYS.BANK_ACCOUNTS, list);
 }
@@ -31,6 +49,9 @@ export function saveLocalBankAccounts(list) {
 export function loadLocalSharedExpenses() {
   return loadList(STORAGE_KEYS.SHARED_EXPENSES, normalizeSharedExpense);
 }
+/**
+ * @param {any[]} list
+ */
 export function saveLocalSharedExpenses(list) {
   writeStorageJSON(STORAGE_KEYS.SHARED_EXPENSES, list);
 }
@@ -41,22 +62,55 @@ export function clearLocalWave9Data() {
   removeStorageKey(STORAGE_KEYS.SHARED_EXPENSES);
 }
 
+/**
+ * @param {SupabaseSession | null | undefined} session
+ * @param {SupabaseCloudConfig | null | undefined} cloudConfig
+ */
 export async function fetchRemoteWave9Bundle(session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return null;
+  if (!canSyncToSupabase(session, cloudConfig)) return null;
 
   const [installments, bankAccounts, sharedExpenses] = await Promise.all([
-    fetchTable('card_installments', 'created_at.desc', normalizeCardInstallment, session, cloudConfig),
-    fetchTable('bank_accounts', 'updated_at.desc', normalizeBankAccount, session, cloudConfig),
-    fetchTable('shared_expenses', 'occurred_date.desc', normalizeSharedExpense, session, cloudConfig),
+    fetchSupabaseTable({
+      table: 'card_installments',
+      order: 'created_at.desc',
+      normalizer: normalizeCardInstallment,
+      session,
+      cloudConfig,
+      allowNotFound: true,
+      returnNullOnError: true,
+    }),
+    fetchSupabaseTable({
+      table: 'bank_accounts',
+      order: 'updated_at.desc',
+      normalizer: normalizeBankAccount,
+      session,
+      cloudConfig,
+      allowNotFound: true,
+      returnNullOnError: true,
+    }),
+    fetchSupabaseTable({
+      table: 'shared_expenses',
+      order: 'occurred_date.desc',
+      normalizer: normalizeSharedExpense,
+      session,
+      cloudConfig,
+      allowNotFound: true,
+      returnNullOnError: true,
+    }),
   ]);
 
   return { installments, bankAccounts, sharedExpenses };
 }
 
+/**
+ * @param {any} item
+ * @param {SupabaseSession | null | undefined} session
+ * @param {SupabaseCloudConfig | null | undefined} cloudConfig
+ */
 export async function upsertRemoteCardInstallment(item, session, cloudConfig) {
-  await upsertRow(
-    'card_installments',
-    {
+  await upsertSupabaseRow({
+    table: 'card_installments',
+    payload: {
       id: item.id,
       user_id: session?.uid,
       card_id: item.cardId,
@@ -67,18 +121,35 @@ export async function upsertRemoteCardInstallment(item, session, cloudConfig) {
       first_billing_month: item.firstBillingMonth,
     },
     session,
-    cloudConfig
-  );
+    cloudConfig,
+    allowNotFound: true,
+  });
 }
 
+/**
+ * @param {string} id
+ * @param {SupabaseSession | null | undefined} session
+ * @param {SupabaseCloudConfig | null | undefined} cloudConfig
+ */
 export async function deleteRemoteCardInstallment(id, session, cloudConfig) {
-  await deleteRow('card_installments', id, session, cloudConfig);
+  await deleteSupabaseRow({
+    table: 'card_installments',
+    id,
+    session,
+    cloudConfig,
+    allowNotFound: true,
+  });
 }
 
+/**
+ * @param {any} item
+ * @param {SupabaseSession | null | undefined} session
+ * @param {SupabaseCloudConfig | null | undefined} cloudConfig
+ */
 export async function upsertRemoteBankAccount(item, session, cloudConfig) {
-  await upsertRow(
-    'bank_accounts',
-    {
+  await upsertSupabaseRow({
+    table: 'bank_accounts',
+    payload: {
       id: item.id,
       user_id: session?.uid,
       name: item.name,
@@ -89,18 +160,35 @@ export async function upsertRemoteBankAccount(item, session, cloudConfig) {
       updated_at: new Date().toISOString(),
     },
     session,
-    cloudConfig
-  );
+    cloudConfig,
+    allowNotFound: true,
+  });
 }
 
+/**
+ * @param {string} id
+ * @param {SupabaseSession | null | undefined} session
+ * @param {SupabaseCloudConfig | null | undefined} cloudConfig
+ */
 export async function deleteRemoteBankAccount(id, session, cloudConfig) {
-  await deleteRow('bank_accounts', id, session, cloudConfig);
+  await deleteSupabaseRow({
+    table: 'bank_accounts',
+    id,
+    session,
+    cloudConfig,
+    allowNotFound: true,
+  });
 }
 
+/**
+ * @param {any} item
+ * @param {SupabaseSession | null | undefined} session
+ * @param {SupabaseCloudConfig | null | undefined} cloudConfig
+ */
 export async function upsertRemoteSharedExpense(item, session, cloudConfig) {
-  await upsertRow(
-    'shared_expenses',
-    {
+  await upsertSupabaseRow({
+    table: 'shared_expenses',
+    payload: {
       id: item.id,
       user_id: session?.uid,
       description: item.description,
@@ -112,84 +200,34 @@ export async function upsertRemoteSharedExpense(item, session, cloudConfig) {
       status: item.status,
     },
     session,
-    cloudConfig
-  );
+    cloudConfig,
+    allowNotFound: true,
+  });
 }
 
+/**
+ * @param {string} id
+ * @param {SupabaseSession | null | undefined} session
+ * @param {SupabaseCloudConfig | null | undefined} cloudConfig
+ */
 export async function deleteRemoteSharedExpense(id, session, cloudConfig) {
-  await deleteRow('shared_expenses', id, session, cloudConfig);
+  await deleteSupabaseRow({
+    table: 'shared_expenses',
+    id,
+    session,
+    cloudConfig,
+    allowNotFound: true,
+  });
 }
 
-/* ============================================================================
- * Internal helpers
- * ========================================================================== */
-
+/**
+ * @template T
+ * @param {string} storageKey
+ * @param {(row: any) => T} normalizer
+ * @returns {T[]}
+ */
 function loadList(storageKey, normalizer) {
   const stored = readStorageJSON(storageKey, []);
   if (!Array.isArray(stored)) return [];
   return stored.map(normalizer);
-}
-
-async function fetchTable(table, order, normalizer, session, cloudConfig) {
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const uidFilter = encodeURIComponent(session.uid);
-  const response = await fetch(
-    `${baseUrl}/rest/v1/${table}?user_id=eq.${uidFilter}&select=*&order=${order}`,
-    { headers: buildHeaders(session, cloudConfig) }
-  );
-
-  if (response.status === 404) return null;
-  if (!response.ok) return null;
-
-  const raw = await response.json();
-  if (!Array.isArray(raw)) return [];
-  return raw.map(normalizer);
-}
-
-async function upsertRow(table, payload, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const response = await fetch(`${baseUrl}/rest/v1/${table}`, {
-    method: 'POST',
-    headers: {
-      ...buildHeaders(session, cloudConfig),
-      Prefer: 'resolution=merge-duplicates',
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (response.status === 404) return;
-  if (!response.ok) {
-    throw new Error(`Falha ao sincronizar ${table} na nuvem.`);
-  }
-}
-
-async function deleteRow(table, id, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const response = await fetch(
-    `${baseUrl}/rest/v1/${table}?id=eq.${encodeURIComponent(
-      id
-    )}&user_id=eq.${encodeURIComponent(session.uid)}`,
-    { method: 'DELETE', headers: buildHeaders(session, cloudConfig) }
-  );
-
-  if (response.status === 404) return;
-  if (!response.ok) {
-    throw new Error(`Falha ao remover item de ${table} na nuvem.`);
-  }
-}
-
-function buildHeaders(session, cloudConfig) {
-  return {
-    apikey: cloudConfig.supabaseAnonKey,
-    Authorization: `Bearer ${session.token}`,
-    'Content-Type': 'application/json',
-  };
-}
-
-function trimTrailingSlashes(url) {
-  return String(url || '').replace(/\/+$/, '');
 }

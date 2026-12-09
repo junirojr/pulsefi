@@ -1,4 +1,4 @@
-import React, {
+import {
   useState,
   useEffect,
   useMemo,
@@ -7,27 +7,12 @@ import React, {
   Suspense,
   lazy,
 } from 'react';
-import {
-  ShieldCheck,
-  SearchX,
-  Plus,
-  List,
-  Calendar,
-  Sparkles,
-  Wallet,
-  Receipt,
-  HandCoins,
-  Target,
-  TrendingUp,
-  LayoutDashboard,
-  CreditCard,
-} from 'lucide-react';
+import { Plus, ShieldCheck } from 'lucide-react';
 import {
   calculateAnnualCashflowProjection,
   calculateCategoryBreakdown,
   calculateFinancialMetrics,
   filterAndSortSubscriptions,
-  getOffsetDate,
   normalizeSubscription,
 } from './domain/subscriptions';
 import {
@@ -55,11 +40,24 @@ import { calculateMonthOverMonthComparison } from './domain/monthlyComparison';
 import { buildCompactFinancialContext } from './domain/aiAssistant';
 import { formatCurrency, formatRateBR, formatShortDate } from './domain/formatters';
 import {
+  resolveBillToggleToast,
+  resolveBudgetSavedToastMessage,
+  resolveCleanedUrl,
+  resolveDebtEntrySavedToast,
+  resolveImportedTargetMonth,
+  resolveIncomeToggleToast,
+  resolveInstallmentToggleToast,
+  resolveNextInstallmentTargetStatus,
+  resolveRecurringFundingSource,
+  resolveSavedToastMessage,
+  resolveStatusToastMessage,
+  selectSubscriptionsByWorkspace,
+} from './domain/appHelpers';
+import {
   exportBackupToJson,
   exportSubscriptionsToCsv,
   parseBackupJsonFile,
 } from './services/transferService';
-import { exportMonthlyReportToCsv } from './services/monthlyReportService';
 import {
   readStorageJSON,
   removeStorageKey,
@@ -87,88 +85,37 @@ import { useCreditCards } from './hooks/useCreditCards';
 import { useCategoryBudgets } from './hooks/useCategoryBudgets';
 import { useWave9State } from './hooks/useWave9State';
 import { useAiAssistant } from './hooks/useAiAssistant';
+import { useAppModals } from './hooks/useAppModals';
 import { Header } from './components/Header';
 import { FinancialSummaryCard } from './components/FinancialSummaryCard';
 import { UpcomingBillsCard } from './components/UpcomingBillsCard';
-import { SubscriptionFilters } from './components/SubscriptionFilters';
-import { SubscriptionRow } from './components/SubscriptionRow';
 import { OnboardingGuide } from './components/OnboardingGuide';
 import { GuestModeBanner } from './components/GuestModeBanner';
 import { WelcomeHeroChecklist } from './components/WelcomeHeroChecklist';
 import { ProjectedSurplusCard } from './components/ProjectedSurplusCard';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Toast } from './components/Toast';
+import { MainNavigationTabs } from './components/layout/MainNavigationTabs';
+import { AppModalsHost } from './components/layout/AppModalsHost';
+import { DashboardTabView } from './components/views/DashboardTabView';
+import { SubscriptionsTabView } from './components/views/SubscriptionsTabView';
 
 const CategoryDistributionCard = lazy(() =>
   import('./components/CategoryDistributionCard')
 );
-const CashflowProjectionCard = lazy(() =>
-  import('./components/CashflowProjectionCard')
-);
-const InsightsPanelCard = lazy(() => import('./components/InsightsPanelCard'));
 const BillingCalendarCard = lazy(() =>
   import('./components/BillingCalendarCard')
-);
-const SubscriptionAuditModal = lazy(() =>
-  import('./components/SubscriptionAuditModal')
 );
 const MonthlyCashflowPanel = lazy(() =>
   import('./components/MonthlyCashflowPanel')
 );
-const CashflowItemModal = lazy(() =>
-  import('./components/CashflowItemModal')
-);
 const LedgerPanel = lazy(() => import('./components/LedgerPanel'));
-const TransactionModal = lazy(() => import('./components/TransactionModal'));
-const StatementImportModal = lazy(() =>
-  import('./components/StatementImportModal')
-);
-const CategorizationRulesModal = lazy(() =>
-  import('./components/CategorizationRulesModal')
-);
-const MonthlyReportModal = lazy(() =>
-  import('./components/MonthlyReportModal')
-);
 const InvestmentsPanel = lazy(() =>
   import('./components/InvestmentsPanel')
-);
-const InvestmentModal = lazy(() =>
-  import('./components/InvestmentModal')
-);
-const InvestmentMovementModal = lazy(() =>
-  import('./components/InvestmentMovementModal')
-);
-const ConsolidatedKpisCard = lazy(() =>
-  import('./components/ConsolidatedKpisCard')
 );
 const CreditCardsPanel = lazy(() =>
   import('./components/CreditCardsPanel').then((mod) => ({
     default: mod.CreditCardsPanel,
-  }))
-);
-const CreditCardModal = lazy(() =>
-  import('./components/CreditCardModal').then((mod) => ({
-    default: mod.CreditCardModal,
-  }))
-);
-const CategoryBudgetsCard = lazy(() =>
-  import('./components/CategoryBudgetsCard').then((mod) => ({
-    default: mod.CategoryBudgetsCard,
-  }))
-);
-const BankAccountsCard = lazy(() =>
-  import('./components/BankAccountsCard').then((mod) => ({
-    default: mod.BankAccountsCard,
-  }))
-);
-const EmergencyFundCard = lazy(() =>
-  import('./components/EmergencyFundCard').then((mod) => ({
-    default: mod.EmergencyFundCard,
-  }))
-);
-const MonthlyComparisonCard = lazy(() =>
-  import('./components/MonthlyComparisonCard').then((mod) => ({
-    default: mod.MonthlyComparisonCard,
   }))
 );
 const ReconciliationCard = lazy(() =>
@@ -187,24 +134,7 @@ const QuickTextEntryBar = lazy(() =>
   }))
 );
 const DebtsPanel = lazy(() => import('./components/DebtsPanel'));
-const DebtModal = lazy(() => import('./components/DebtModal'));
 const GoalsPanel = lazy(() => import('./components/GoalsPanel'));
-const GoalModal = lazy(() => import('./components/GoalModal'));
-const CounterpartyModal = lazy(() =>
-  import('./components/DebtModal').then((mod) => ({
-    default: mod.CounterpartyModal,
-  }))
-);
-const DebtEntryModal = lazy(() =>
-  import('./components/DebtModal').then((mod) => ({
-    default: mod.DebtEntryModal,
-  }))
-);
-const SubscriptionModal = lazy(() => import('./components/SubscriptionModal'));
-const CloudAccountModal = lazy(() => import('./components/CloudAccountModal'));
-const PrivacyPolicyModal = lazy(() => import('./components/PrivacyPolicyModal'));
-const EmailConfirmedModal = lazy(() => import('./components/EmailConfirmedModal'));
-const AiAssistantModal = lazy(() => import('./components/AiAssistantModal'));
 
 /**
  * Top-level view orchestrator for PulseFi.
@@ -290,6 +220,32 @@ export default function App() {
   const clearCategoryBudgetsRef = useRef(() => {});
   const clearWave9Ref = useRef(() => {});
 
+  const modals = useAppModals();
+  const {
+    setIsModalOpen,
+    setEditingSub,
+    setPresetService,
+    setIsPrivacyOpen,
+    setIsAuditModalOpen,
+    setIsStatementImportOpen,
+    setIsRulesModalOpen,
+    isReportModalOpen,
+    setIsReportModalOpen,
+    setIsAiModalOpen,
+    setCashflowModalState,
+    setTransactionModalState,
+    setInvestmentModalState,
+    setInvestmentMovementModalState,
+    setGoalModalState,
+    setDebtModalState,
+    setCounterpartyModalState,
+    debtEntryModalState,
+    setDebtEntryModalState,
+    setCloudModalState,
+    setCreditCardModalState,
+    resetAllModals,
+  } = modals;
+
   const handleClearLocalSessionState = useCallback(() => {
     clearAll();
     clearCustomCategories();
@@ -312,23 +268,7 @@ export default function App() {
     setActiveCategory('ALL');
     setSearchQuery('');
     setPlansViewMode('dashboard');
-    setIsAuditModalOpen(false);
-    setCashflowModalState({ isOpen: false, mode: 'income', editingItem: null });
-    setTransactionModalState({ isOpen: false, editingTransaction: null });
-    setIsStatementImportOpen(false);
-    setIsRulesModalOpen(false);
-    setIsReportModalOpen(false);
-    setGoalModalState({ isOpen: false, editingGoal: null });
-    setDebtModalState({ isOpen: false, defaultCounterpartyId: '' });
-    setCounterpartyModalState({ isOpen: false, editingCounterparty: null });
-    setDebtEntryModalState({
-      isOpen: false,
-      debt: null,
-      initialEntryType: 'payment',
-    });
-    setIsModalOpen(false);
-    setEditingSub(null);
-    setPresetService(null);
+    resetAllModals();
     setHasDismissedWelcome(false);
   }, [
     clearAll,
@@ -337,6 +277,7 @@ export default function App() {
     resetRate,
     clearBudget,
     alerts.resetAlertPrefs,
+    resetAllModals,
   ]);
 
   const cloudAuth = useCloudAuthSync({
@@ -352,75 +293,21 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMobileTab, setActiveMobileTab] = useState('overview');
   const [isUsdPopoverOpen, setIsUsdPopoverOpen] = useState(false);
-
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingSub, setEditingSub] = useState(null);
-  const [presetService, setPresetService] = useState(null);
-  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
-  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [plansViewMode, setPlansViewMode] = useState('dashboard');
-  const [cashflowModalState, setCashflowModalState] = useState({
-    isOpen: false,
-    mode: 'income',
-    editingItem: null,
-  });
-  const [transactionModalState, setTransactionModalState] = useState({
-    isOpen: false,
-    editingTransaction: null,
-  });
-  const [isStatementImportOpen, setIsStatementImportOpen] = useState(false);
-  const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
-  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
-  const [isAiModalOpen, setIsAiModalOpen] = useState(false);
-  const [investmentModalState, setInvestmentModalState] = useState({
-    isOpen: false,
-    editingInvestment: null,
-  });
-  const [investmentMovementModalState, setInvestmentMovementModalState] =
-    useState({
-      isOpen: false,
-      investment: null,
-    });
   const [dismissedRecurrenceIds, setDismissedRecurrenceIds] = useState(() => {
     const stored = readStorageJSON(STORAGE_KEYS.DISMISSED_RECURRENCES, []);
     if (Array.isArray(stored)) return stored;
     return [];
   });
-  const [goalModalState, setGoalModalState] = useState({
-    isOpen: false,
-    editingGoal: null,
-  });
-  const [debtModalState, setDebtModalState] = useState({
-    isOpen: false,
-    defaultCounterpartyId: '',
-  });
-  const [counterpartyModalState, setCounterpartyModalState] = useState({
-    isOpen: false,
-    editingCounterparty: null,
-  });
-  const [debtEntryModalState, setDebtEntryModalState] = useState({
-    isOpen: false,
-    debt: null,
-    initialEntryType: 'payment',
-  });
   const [hasDismissedWelcome, setHasDismissedWelcome] = useState(false);
   const [emailRedirectStatus, setEmailRedirectStatus] = useState(() =>
     inspectAuthRedirectStatus()
   );
-  const [cloudModalState, setCloudModalState] = useState({
-    isOpen: false,
-    tab: 'cloud',
-    authMode: 'login',
-  });
 
   useEffect(() => {
     if (!cloudAuth.pendingMfaChallenge) return;
     setCloudModalState({ isOpen: true, tab: 'cloud', authMode: 'login' });
-  }, [cloudAuth.pendingMfaChallenge]);
-  const [creditCardModalState, setCreditCardModalState] = useState({
-    isOpen: false,
-    editingCard: null,
-  });
+  }, [cloudAuth.pendingMfaChallenge, setCloudModalState]);
 
   const { isPrivacyMode, togglePrivacyMode } = usePrivacyMode();
   const syncTelemetry = useSyncStatus();
@@ -1422,215 +1309,38 @@ export default function App() {
             />
 
             {/* Sticky View Mode Navigation */}
-            <div className="sticky top-14 z-30 -mx-1 px-1 py-1.5 bg-neutral-950/90 backdrop-blur-md">
-              <div
-                role="tablist"
-                aria-label="Modo de visualização financeira"
-                className="flex items-center gap-1 bg-neutral-900/90 p-1 rounded-lg border border-white/[0.08] overflow-x-auto no-scrollbar sm:flex-wrap"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={plansViewMode === 'dashboard'}
-                  onClick={() => setPlansViewMode('dashboard')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
-                    plansViewMode === 'dashboard'
-                  )}`}
-                >
-                  <LayoutDashboard className="w-3.5 h-3.5" aria-hidden="true" />
-                  Dashboard
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={plansViewMode === 'cashflow'}
-                  onClick={() => setPlansViewMode('cashflow')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
-                    plansViewMode === 'cashflow'
-                  )}`}
-                >
-                  <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
-                  Contas &amp; Renda
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={plansViewMode === 'cards'}
-                  onClick={() => setPlansViewMode('cards')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
-                    plansViewMode === 'cards'
-                  )}`}
-                >
-                  <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-                  Cartões
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={plansViewMode === 'ledger'}
-                  onClick={() => setPlansViewMode('ledger')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
-                    plansViewMode === 'ledger'
-                  )}`}
-                >
-                  <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
-                  Extrato
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={plansViewMode === 'list'}
-                  onClick={() => setPlansViewMode('list')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
-                    plansViewMode === 'list'
-                  )}`}
-                >
-                  <List className="w-3.5 h-3.5" aria-hidden="true" />
-                  Assinaturas
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={plansViewMode === 'debts'}
-                  onClick={() => setPlansViewMode('debts')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
-                    plansViewMode === 'debts'
-                  )}`}
-                >
-                  <HandCoins className="w-3.5 h-3.5" aria-hidden="true" />
-                  Dívidas
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={plansViewMode === 'goals'}
-                  onClick={() => setPlansViewMode('goals')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
-                    plansViewMode === 'goals'
-                  )}`}
-                >
-                  <Target className="w-3.5 h-3.5" aria-hidden="true" />
-                  Metas
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={plansViewMode === 'investments'}
-                  onClick={() => setPlansViewMode('investments')}
-                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
-                    plansViewMode === 'investments'
-                  )}`}
-                >
-                  <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
-                  Investimentos
-                </button>
-                {hasAnyFinancialItems && (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={plansViewMode === 'calendar'}
-                    onClick={() => setPlansViewMode('calendar')}
-                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${resolveViewToggleClass(
-                      plansViewMode === 'calendar'
-                    )}`}
-                  >
-                    <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-                    Calendário
-                  </button>
-                )}
-              </div>
-            </div>
+            <MainNavigationTabs
+              plansViewMode={plansViewMode}
+              onSelectView={setPlansViewMode}
+              hasAnyFinancialItems={hasAnyFinancialItems}
+            />
 
             {plansViewMode === 'dashboard' && (
-              <div className="space-y-4">
-                <Suspense
-                  fallback={
-                    <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
-                  }
-                >
-                  <ConsolidatedKpisCard
-                    kpis={consolidatedKpis}
-                    ledger6MonthEvolution={ledger6MonthEvolution}
-                  />
-                </Suspense>
-
-                <Suspense
-                  fallback={
-                    <div className="h-44 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
-                  }
-                >
-                  <CategoryBudgetsCard
-                    usage={categoryBudgetsState.usage}
-                    selectedMonth={cashflow.selectedMonth}
-                    onSaveBudget={(category, limit) => {
-                      categoryBudgetsState.saveCategoryBudget(category, limit);
-                      showToast(`Teto de ${category} salvo!`);
-                    }}
-                    onDeleteBudget={(budgetId) => {
-                      categoryBudgetsState.deleteCategoryBudget(budgetId);
-                      showToast('Teto removido.');
-                    }}
-                  />
-                </Suspense>
-
-                <Suspense fallback={null}>
-                  <EmergencyFundCard
-                    bankAccounts={wave9.bankAccounts}
-                    investments={investmentsState.investments}
-                    transactions={ledger.transactions}
-                    payableBills={cashflow.payableBills}
-                    monthlySubscriptionsBrl={metrics.monthlyTotal}
-                    selectedMonth={cashflow.selectedMonth}
-                  />
-                </Suspense>
-
-                <Suspense fallback={null}>
-                  <BankAccountsCard
-                    accounts={wave9.bankAccounts}
-                    summary={wave9.bankAccountsSummary}
-                    onSaveAccount={(draft, id) => {
-                      wave9.saveBankAccount(draft, id);
-                      showToast('Saldo da conta atualizado!');
-                    }}
-                    onDeleteAccount={(id) => {
-                      wave9.deleteBankAccount(id);
-                      showToast('Conta removida.');
-                    }}
-                  />
-                </Suspense>
-
-                <Suspense fallback={null}>
-                  <MonthlyComparisonCard comparison={monthComparison} />
-                </Suspense>
-
-                <Suspense
-                  fallback={
-                    <div className="h-56 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
-                  }
-                >
-                  <CashflowProjectionCard
-                    projection={cashflowProjection}
-                    consolidatedMonths={consolidated12MonthCashflow}
-                    monthlyBudget={monthlyBudget}
-                  />
-                </Suspense>
-
-                {subscriptions.length > 0 && (
-                  <Suspense
-                    fallback={
-                      <div className="h-44 bg-neutral-900/50 border border-white/[0.06] rounded-xl animate-pulse" />
-                    }
-                  >
-                    <InsightsPanelCard
-                      topVillain={topVillain}
-                      paymentBreakdown={paymentBreakdown}
-                      personalInflation={personalInflation}
-                      pausedSavings={pausedSavings}
-                      monthlyHistory={monthlyHistory}
-                    />
-                  </Suspense>
-                )}
-              </div>
+              <DashboardTabView
+                consolidatedKpis={consolidatedKpis}
+                ledger6MonthEvolution={ledger6MonthEvolution}
+                categoryBudgetsState={categoryBudgetsState}
+                selectedMonth={cashflow.selectedMonth}
+                bankAccounts={wave9.bankAccounts}
+                bankAccountsSummary={wave9.bankAccountsSummary}
+                investments={investmentsState.investments}
+                transactions={ledger.transactions}
+                payableBills={cashflow.payableBills}
+                monthlySubscriptionsBrl={metrics.monthlyTotal}
+                monthComparison={monthComparison}
+                cashflowProjection={cashflowProjection}
+                consolidated12MonthCashflow={consolidated12MonthCashflow}
+                monthlyBudget={monthlyBudget}
+                subscriptionsCount={subscriptions.length}
+                topVillain={topVillain}
+                paymentBreakdown={paymentBreakdown}
+                personalInflation={personalInflation}
+                pausedSavings={pausedSavings}
+                monthlyHistory={monthlyHistory}
+                onSaveBankAccount={wave9.saveBankAccount}
+                onDeleteBankAccount={wave9.deleteBankAccount}
+                onShowToast={showToast}
+              />
             )}
 
             {plansViewMode === 'cards' && (
@@ -1881,81 +1591,26 @@ export default function App() {
               </Suspense>
             )}
 
-            {plansViewMode === 'list' && subscriptions.length > 0 && (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-neutral-400">
-                    Gerencie seus planos recorrentes ou revise gastos desnecessários.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsAuditModalOpen(true)}
-                    className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/25 text-xs font-medium transition-colors"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                    Faxina de Assinaturas
-                  </button>
-                </div>
-
-                <SubscriptionFilters
-                  searchInputRef={searchInputRef}
-                  searchQuery={searchQuery}
-                  onSearchChange={setSearchQuery}
-                  activeCategory={activeCategory}
-                  onCategoryChange={setActiveCategory}
-                  categories={allCategories}
-                  visibleCount={filteredSubscriptions.length}
-                />
-
-                {hasVisibleSubscriptions && (
-                  <ul className="space-y-2" role="list">
-                    {filteredSubscriptions.map((subscription) => (
-                      <SubscriptionRow
-                        key={subscription.id}
-                        subscription={subscription}
-                        usdRate={usdRate}
-                        categoryMetaMap={categoryMetaMap}
-                        onMarkAsPaid={handleMarkAsPaid}
-                        onEdit={handleOpenEditModal}
-                        onDelete={handleDelete}
-                      />
-                    ))}
-                  </ul>
-                )}
-
-                {!hasVisibleSubscriptions && subscriptions.length > 0 && (
-                  <div className="text-center py-12 px-4 bg-neutral-900/40 rounded-xl border border-dashed border-white/10">
-                    <div className="w-10 h-10 mx-auto rounded-lg bg-neutral-800/80 flex items-center justify-center text-neutral-400 mb-3">
-                      <SearchX className="w-5 h-5" aria-hidden="true" />
-                    </div>
-                    <h3 className="text-xs font-semibold text-neutral-200">
-                      {resolveEmptyStateTitle(subscriptions.length)}
-                    </h3>
-                    <p className="text-[11px] text-neutral-500 mt-1 max-w-xs mx-auto">
-                      {resolveEmptyStateDescription(subscriptions.length)}
-                    </p>
-                    <div className="mt-4 flex items-center justify-center gap-3">
-                      {activeWorkspace !== 'ALL' && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveWorkspace('ALL')}
-                          className="min-h-[36px] text-xs text-emerald-400 hover:text-emerald-300 underline font-medium"
-                        >
-                          Ver todos os workspaces
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleOpenAddModal}
-                        className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-neutral-200 text-neutral-950 font-medium text-xs inline-flex items-center gap-1.5 transition-colors"
-                      >
-                        <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                        Nova Assinatura
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </>
+            {plansViewMode === 'list' && (
+              <SubscriptionsTabView
+                subscriptions={subscriptions}
+                filteredSubscriptions={filteredSubscriptions}
+                searchInputRef={searchInputRef}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                activeCategory={activeCategory}
+                onCategoryChange={setActiveCategory}
+                activeWorkspace={activeWorkspace}
+                onResetWorkspace={() => setActiveWorkspace('ALL')}
+                allCategories={allCategories}
+                categoryMetaMap={categoryMetaMap}
+                usdRate={usdRate}
+                onOpenAuditModal={() => setIsAuditModalOpen(true)}
+                onMarkAsPaid={handleMarkAsPaid}
+                onEditSubscription={handleOpenEditModal}
+                onDeleteSubscription={handleDelete}
+                onOpenAddModal={handleOpenAddModal}
+              />
             )}
           </section>
           </div>
@@ -1969,312 +1624,38 @@ export default function App() {
         onOpenAddModal={handleOpenAddModal}
       />
 
-      {isModalOpen && (
-        <Suspense fallback={null}>
-          <SubscriptionModal
-            isOpen={isModalOpen}
-            editingSub={editingSub}
-            initialPreset={presetService}
-            defaultWorkspace={activeWorkspace}
-            usdRate={usdRate}
-            categories={allCategories}
-            onAddCategory={handleAddCategory}
-            onClose={() => {
-              setIsModalOpen(false);
-              setPresetService(null);
-            }}
-            onSave={handleSave}
-          />
-        </Suspense>
-      )}
-
-      {cloudModalState.isOpen && (
-        <Suspense fallback={null}>
-          <CloudAccountModal
-            isOpen={cloudModalState.isOpen}
-            initialTab={cloudModalState.tab}
-            initialAuthMode={cloudModalState.authMode || 'login'}
-            onClose={() =>
-              setCloudModalState((previous) => ({ ...previous, isOpen: false }))
-            }
-            cloudAuth={cloudAuth}
-            alerts={alerts}
-            onShowToast={showToast}
-            onOpenPrivacyPolicy={() => setIsPrivacyOpen(true)}
-          />
-        </Suspense>
-      )}
-
-      {isPrivacyOpen && (
-        <Suspense fallback={null}>
-          <PrivacyPolicyModal
-            isOpen={isPrivacyOpen}
-            onClose={() => setIsPrivacyOpen(false)}
-          />
-        </Suspense>
-      )}
-
-      {cashflowModalState.isOpen && (
-        <Suspense fallback={null}>
-          <CashflowItemModal
-            isOpen={cashflowModalState.isOpen}
-            mode={cashflowModalState.mode}
-            editingItem={cashflowModalState.editingItem}
-            selectedMonth={cashflow.selectedMonth}
-            categories={allCategories}
-            onClose={() =>
-              setCashflowModalState({
-                isOpen: false,
-                mode: 'income',
-                editingItem: null,
-              })
-            }
-            onSaveIncome={handleSaveIncome}
-            onSaveBill={handleSaveBill}
-          />
-        </Suspense>
-      )}
-
-      {transactionModalState.isOpen && (
-        <Suspense fallback={null}>
-          <TransactionModal
-            isOpen={transactionModalState.isOpen}
-            editingTransaction={transactionModalState.editingTransaction}
-            selectedMonth={cashflow.selectedMonth}
-            categories={allCategories}
-            onClose={() =>
-              setTransactionModalState({
-                isOpen: false,
-                editingTransaction: null,
-              })
-            }
-            onSave={handleSaveTransaction}
-          />
-        </Suspense>
-      )}
-
-      {debtModalState.isOpen && (
-        <Suspense fallback={null}>
-          <DebtModal
-            isOpen={debtModalState.isOpen}
-            counterparties={debtsState.counterparties}
-            selectedMonth={cashflow.selectedMonth}
-            defaultCounterpartyId={debtModalState.defaultCounterpartyId}
-            onClose={() =>
-              setDebtModalState({ isOpen: false, defaultCounterpartyId: '' })
-            }
-            onSaveDebt={handleSaveDebt}
-            onSaveCounterparty={(personDraft) =>
-              debtsState.saveCounterparty(personDraft)
-            }
-          />
-        </Suspense>
-      )}
-
-      {counterpartyModalState.isOpen && (
-        <Suspense fallback={null}>
-          <CounterpartyModal
-            isOpen={counterpartyModalState.isOpen}
-            editingCounterparty={counterpartyModalState.editingCounterparty}
-            onClose={() =>
-              setCounterpartyModalState({
-                isOpen: false,
-                editingCounterparty: null,
-              })
-            }
-            onSave={handleSaveCounterparty}
-          />
-        </Suspense>
-      )}
-
-      {debtEntryModalState.isOpen && (
-        <Suspense fallback={null}>
-          <DebtEntryModal
-            isOpen={debtEntryModalState.isOpen}
-            debt={debtEntryModalState.debt}
-            initialEntryType={debtEntryModalState.initialEntryType}
-            onClose={() =>
-              setDebtEntryModalState({
-                isOpen: false,
-                debt: null,
-                initialEntryType: 'payment',
-              })
-            }
-            onSave={handleSaveDebtEntry}
-          />
-        </Suspense>
-      )}
-
-      {isStatementImportOpen && (
-        <Suspense fallback={null}>
-          <StatementImportModal
-            isOpen={isStatementImportOpen}
-            existingTransactions={ledger.transactions}
-            categorizationRules={categorizationRules.rules}
-            onClose={() => setIsStatementImportOpen(false)}
-            onImportTransactions={handleImportSpreadsheetTransactions}
-          />
-        </Suspense>
-      )}
-
-      {isRulesModalOpen && (
-        <Suspense fallback={null}>
-          <CategorizationRulesModal
-            isOpen={isRulesModalOpen}
-            rules={categorizationRules.rules}
-            transactions={ledger.transactions}
-            customCategories={allCategories}
-            onSaveRule={(draft, existingId) => {
-              categorizationRules.saveRule(draft, existingId);
-              showToast(resolveRuleSavedToast(existingId));
-            }}
-            onToggleRuleActive={(ruleId) => {
-              categorizationRules.toggleRuleActive(ruleId);
-            }}
-            onDeleteRule={(ruleId) => {
-              categorizationRules.deleteRule(ruleId);
-              showToast('Regra removida.', 'info');
-            }}
-            onApplyRulesToLedger={(updates) => {
-              const updatedCount = ledger.recategorizeTransactionsBatch(updates);
-              if (updatedCount > 0) {
-                showToast(
-                  `${updatedCount} lançamento(s) recategorizado(s) automaticamente!`
-                );
-              }
-            }}
-            onClose={() => setIsRulesModalOpen(false)}
-          />
-        </Suspense>
-      )}
-
-      {isReportModalOpen && (
-        <Suspense fallback={null}>
-          <MonthlyReportModal
-            isOpen={isReportModalOpen}
-            snapshot={monthlyReportSnapshot}
-            onExportCsv={(snapshot) => {
-              exportMonthlyReportToCsv(snapshot);
-              showToast('Relatório CSV exportado!');
-            }}
-            onClose={() => setIsReportModalOpen(false)}
-          />
-        </Suspense>
-      )}
-
-      {isAiModalOpen && (
-        <Suspense fallback={null}>
-          <AiAssistantModal
-            isOpen={isAiModalOpen}
-            onClose={() => setIsAiModalOpen(false)}
-            aiState={aiAssistant}
-            financialContext={aiFinancialContext}
-            transactions={ledger.transactions}
-            categorizationRules={categorizationRules.rules}
-            categories={allCategories}
-            onSaveTransaction={(draft) => ledger.saveTransaction(draft)}
-            onRecategorizeBatch={(updates) =>
-              ledger.recategorizeTransactionsBatch(updates)
-            }
-            onSaveCategorizationRule={(ruleDraft) =>
-              categorizationRules.saveRule(ruleDraft)
-            }
-            onOpenCloudModal={() =>
-              setCloudModalState({ isOpen: true, tab: 'cloud', authMode: 'signup' })
-            }
-            onShowToast={showToast}
-          />
-        </Suspense>
-      )}
-
-      {investmentModalState.isOpen && (
-        <Suspense fallback={null}>
-          <InvestmentModal
-            isOpen={investmentModalState.isOpen}
-            editingInvestment={investmentModalState.editingInvestment}
-            onSave={(draft, existingId) => {
-              investmentsState.saveInvestment(draft, existingId);
-              setInvestmentModalState({ isOpen: false, editingInvestment: null });
-              showToast(resolveInvestmentSavedToast(existingId));
-            }}
-            onClose={() =>
-              setInvestmentModalState({ isOpen: false, editingInvestment: null })
-            }
-          />
-        </Suspense>
-      )}
-
-      {investmentMovementModalState.isOpen && (
-        <Suspense fallback={null}>
-          <InvestmentMovementModal
-            isOpen={investmentMovementModalState.isOpen}
-            investment={investmentMovementModalState.investment}
-            onSaveMovement={(draft) => {
-              investmentsState.recordMovement(draft);
-              setInvestmentMovementModalState({ isOpen: false, investment: null });
-              showToast('Movimentação registrada!');
-            }}
-            onClose={() =>
-              setInvestmentMovementModalState({ isOpen: false, investment: null })
-            }
-          />
-        </Suspense>
-      )}
-
-      {goalModalState.isOpen && (
-        <Suspense fallback={null}>
-          <GoalModal
-            isOpen={goalModalState.isOpen}
-            editingGoal={goalModalState.editingGoal}
-            onClose={() =>
-              setGoalModalState({ isOpen: false, editingGoal: null })
-            }
-            onSave={handleSaveGoal}
-          />
-        </Suspense>
-      )}
-
-      {isAuditModalOpen && (
-        <Suspense fallback={null}>
-          <SubscriptionAuditModal
-            isOpen={isAuditModalOpen}
-            subscriptions={workspaceSubscriptions}
-            usdRate={usdRate}
-            onUpdateStatus={handleUpdateSubscriptionStatus}
-            onClose={() => setIsAuditModalOpen(false)}
-          />
-        </Suspense>
-      )}
-
-      {emailRedirectStatus.kind !== 'none' && (
-        <Suspense fallback={null}>
-          <EmailConfirmedModal
-            redirectStatus={emailRedirectStatus}
-            isAuthenticated={Boolean(cloudAuth.session)}
-            onGoToLogin={() => {
-              setEmailRedirectStatus({ kind: 'none' });
-              setCloudModalState({ isOpen: true, tab: 'cloud' });
-            }}
-            onClose={() => setEmailRedirectStatus({ kind: 'none' })}
-          />
-        </Suspense>
-      )}
-
-      {creditCardModalState.isOpen && (
-        <Suspense fallback={null}>
-          <CreditCardModal
-            isOpen={creditCardModalState.isOpen}
-            editingCard={creditCardModalState.editingCard}
-            onClose={() =>
-              setCreditCardModalState({ isOpen: false, editingCard: null })
-            }
-            onSave={(draft, existingId) => {
-              creditCardsState.saveCard(draft, existingId);
-              showToast('Cartão salvo com sucesso!');
-            }}
-          />
-        </Suspense>
-      )}
+      <AppModalsHost
+        modals={modals}
+        activeWorkspace={activeWorkspace}
+        usdRate={usdRate}
+        allCategories={allCategories}
+        workspaceSubscriptions={workspaceSubscriptions}
+        cashflow={cashflow}
+        ledger={ledger}
+        debtsState={debtsState}
+        categorizationRules={categorizationRules}
+        investmentsState={investmentsState}
+        creditCardsState={creditCardsState}
+        cloudAuth={cloudAuth}
+        alerts={alerts}
+        aiAssistant={aiAssistant}
+        aiFinancialContext={aiFinancialContext}
+        monthlyReportSnapshot={monthlyReportSnapshot}
+        emailRedirectStatus={emailRedirectStatus}
+        onClearEmailRedirect={() => setEmailRedirectStatus({ kind: 'none' })}
+        onAddCategory={handleAddCategory}
+        onSaveSubscription={handleSave}
+        onUpdateSubscriptionStatus={handleUpdateSubscriptionStatus}
+        onSaveIncome={handleSaveIncome}
+        onSaveBill={handleSaveBill}
+        onSaveTransaction={handleSaveTransaction}
+        onSaveDebt={handleSaveDebt}
+        onSaveCounterparty={handleSaveCounterparty}
+        onSaveDebtEntry={handleSaveDebtEntry}
+        onImportSpreadsheetTransactions={handleImportSpreadsheetTransactions}
+        onSaveGoal={handleSaveGoal}
+        onShowToast={showToast}
+      />
 
       {!showWelcomeHero && (
         <button
@@ -2294,122 +1675,4 @@ export default function App() {
       <Toast toast={toast} onDismiss={dismissToast} />
     </div>
   );
-}
-
-function resolveCleanedUrl(pathname, search) {
-  if (search) return `${pathname}?${search}`;
-  return pathname;
-}
-
-function selectSubscriptionsByWorkspace(subscriptions, activeWorkspace) {
-  if (activeWorkspace === 'ALL') return subscriptions;
-  return subscriptions.filter(
-    (subscription) => subscription.workspace === activeWorkspace
-  );
-}
-
-function resolveSavedToastMessage(serviceName, existingId) {
-  if (existingId) return `"${serviceName}" atualizado.`;
-  return `"${serviceName}" adicionado com sucesso.`;
-}
-
-function resolveBudgetSavedToastMessage(savedBudget) {
-  if (savedBudget) return `Meta mensal definida: ${formatCurrency(savedBudget)}`;
-  return 'Meta de orçamento removida.';
-}
-
-function resolveEmptyStateTitle(totalCount) {
-  if (totalCount === 0) return 'Nenhuma assinatura cadastrada ainda';
-  return 'Nenhuma assinatura encontrada';
-}
-
-function resolveEmptyStateDescription(totalCount) {
-  if (totalCount === 0) {
-    return 'Comece adicionando sua primeira assinatura para acompanhar gastos e vencimentos.';
-  }
-  return 'Nenhum resultado corresponde aos filtros ou workspace selecionado.';
-}
-
-function resolveViewToggleClass(isSelected) {
-  if (isSelected) return 'bg-white text-neutral-950 shadow-sm';
-  return 'text-neutral-400 hover:text-white';
-}
-
-function resolveStatusToastMessage(nextStatus) {
-  if (nextStatus === 'paused') {
-    return 'Assinatura pausada! Economia somada no Raio-X.';
-  }
-  if (nextStatus === 'canceling') {
-    return 'Marcada para cancelar antes da próxima renovação.';
-  }
-  return 'Status da assinatura atualizado.';
-}
-
-function resolveIncomeToggleToast(description, nextStatus) {
-  if (nextStatus === 'received') {
-    return `Receita "${description}" marcada como recebida!`;
-  }
-  return `Receita "${description}" voltou para prevista.`;
-}
-
-function resolveBillToggleToast(name, nextStatus) {
-  if (nextStatus === 'paid') {
-    return `Conta "${name}" marcada como paga!`;
-  }
-  return `Conta "${name}" reaberta como pendente.`;
-}
-
-function resolveNextInstallmentTargetStatus(currentStatus) {
-  if (currentStatus === 'paid') return 'pending';
-  return 'paid';
-}
-
-function resolveInstallmentToggleToast(installment, debt, nextStatus) {
-  const ratio = `${installment.installmentNumber}/${installment.totalInstallments}`;
-  if (nextStatus === 'paid') {
-    return `Parcela ${ratio} de "${debt.title}" quitada e lançada no Extrato!`;
-  }
-  return `Parcela ${ratio} de "${debt.title}" reaberta.`;
-}
-
-function resolveDebtEntrySavedToast(entryType) {
-  if (entryType === 'payment') {
-    return 'Pagamento registrado e lançado no Extrato!';
-  }
-  return 'Cobrança adicionada à dívida informal.';
-}
-
-function resolveImportedTargetMonth(drafts, currentMonth) {
-  if (!Array.isArray(drafts) || drafts.length === 0) return currentMonth;
-
-  const hasCurrentMonth = drafts.some(
-    (draft) => String(draft?.occurredDate || '').slice(0, 7) === currentMonth
-  );
-  if (hasCurrentMonth) return currentMonth;
-
-  let latestMonth = null;
-  for (const draft of drafts) {
-    const monthKey = String(draft?.occurredDate || '').slice(0, 7);
-    if (!/^\d{4}-\d{2}$/.test(monthKey)) continue;
-    if (!latestMonth || monthKey > latestMonth) {
-      latestMonth = monthKey;
-    }
-  }
-  return latestMonth || currentMonth;
-}
-
-function resolveRuleSavedToast(existingId) {
-  if (existingId) return 'Regra atualizada!';
-  return 'Regra de categorização criada!';
-}
-
-function resolveRecurringFundingSource(category) {
-  const normalized = String(category || '').trim();
-  if (normalized && normalized !== 'Renda') return normalized;
-  return 'Outros';
-}
-
-function resolveInvestmentSavedToast(existingId) {
-  if (existingId) return 'Investimento atualizado!';
-  return 'Investimento cadastrado!';
 }

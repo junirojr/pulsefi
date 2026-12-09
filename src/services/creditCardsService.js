@@ -1,11 +1,22 @@
+// @ts-check
+
 import { STORAGE_KEYS } from '../domain/constants';
 import { normalizeCreditCard } from '../domain/creditCards';
-import { canSyncCashflowToSupabase } from './cashflowService';
 import {
   readStorageJSON,
   removeStorageKey,
   writeStorageJSON,
 } from './storageService';
+import {
+  deleteSupabaseRow,
+  fetchSupabaseTable,
+  upsertSupabaseRow,
+} from './supabaseRestClient';
+
+/**
+ * @typedef {import('./supabaseRestClient').SupabaseSession} SupabaseSession
+ * @typedef {import('./supabaseRestClient').SupabaseCloudConfig} SupabaseCloudConfig
+ */
 
 /**
  * Hybrid localStorage + Supabase REST persistence for Wave 8 credit_cards table.
@@ -17,6 +28,9 @@ export function loadLocalCreditCards() {
   return stored.map(normalizeCreditCard);
 }
 
+/**
+ * @param {any[]} cards
+ */
 export function saveLocalCreditCards(cards) {
   writeStorageJSON(STORAGE_KEYS.CREDIT_CARDS, cards);
 }
@@ -25,68 +39,58 @@ export function clearLocalCreditCards() {
   removeStorageKey(STORAGE_KEYS.CREDIT_CARDS);
 }
 
+/**
+ * @param {SupabaseSession | null | undefined} session
+ * @param {SupabaseCloudConfig | null | undefined} cloudConfig
+ */
 export async function fetchRemoteCreditCards(session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return null;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  const response = await fetch(
-    `${baseUrl}/rest/v1/credit_cards?user_id=eq.${uidFilter}&select=*&order=created_at.asc`,
-    { headers }
-  );
-
-  if (response.status === 404) return null;
-  if (!response.ok) {
-    throw new Error('Falha ao carregar cartões da nuvem.');
-  }
-
-  const raw = await response.json();
-  if (!Array.isArray(raw)) return [];
-  return raw.map(normalizeCreditCard);
-}
-
-export async function upsertRemoteCreditCard(card, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = {
-    ...buildSupabaseHeaders(session, cloudConfig),
-    Prefer: 'resolution=merge-duplicates',
-  };
-
-  const response = await fetch(`${baseUrl}/rest/v1/credit_cards`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(toSupabaseCreditCardRow(card, session.uid)),
+  return fetchSupabaseTable({
+    table: 'credit_cards',
+    order: 'created_at.asc',
+    normalizer: normalizeCreditCard,
+    session,
+    cloudConfig,
+    allowNotFound: true,
+    errorMessage: 'Falha ao carregar cartões da nuvem.',
   });
-
-  if (response.status === 404) return;
-  if (!response.ok) {
-    throw new Error('Falha ao sincronizar cartão na nuvem.');
-  }
 }
 
+/**
+ * @param {any} card
+ * @param {SupabaseSession | null | undefined} session
+ * @param {SupabaseCloudConfig | null | undefined} cloudConfig
+ */
+export async function upsertRemoteCreditCard(card, session, cloudConfig) {
+  await upsertSupabaseRow({
+    table: 'credit_cards',
+    payload: toSupabaseCreditCardRow(card, session?.uid),
+    session,
+    cloudConfig,
+    allowNotFound: true,
+    errorMessage: 'Falha ao sincronizar cartão na nuvem.',
+  });
+}
+
+/**
+ * @param {string} cardId
+ * @param {SupabaseSession | null | undefined} session
+ * @param {SupabaseCloudConfig | null | undefined} cloudConfig
+ */
 export async function deleteRemoteCreditCard(cardId, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const idFilter = encodeURIComponent(cardId);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  const response = await fetch(
-    `${baseUrl}/rest/v1/credit_cards?id=eq.${idFilter}&user_id=eq.${uidFilter}`,
-    { method: 'DELETE', headers }
-  );
-
-  if (response.status === 404) return;
-  if (!response.ok) {
-    throw new Error('Falha ao remover cartão da nuvem.');
-  }
+  await deleteSupabaseRow({
+    table: 'credit_cards',
+    id: cardId,
+    session,
+    cloudConfig,
+    allowNotFound: true,
+    errorMessage: 'Falha ao remover cartão da nuvem.',
+  });
 }
 
+/**
+ * @param {any} card
+ * @param {string | undefined} userId
+ */
 function toSupabaseCreditCardRow(card, userId) {
   return {
     id: card.id,
@@ -98,19 +102,6 @@ function toSupabaseCreditCardRow(card, userId) {
     closing_day: card.closingDay,
     due_day: card.dueDay,
     color: card.color,
-    notes: card.notes,
     updated_at: new Date().toISOString(),
   };
-}
-
-function buildSupabaseHeaders(session, cloudConfig) {
-  return {
-    apikey: cloudConfig.supabaseAnonKey,
-    Authorization: `Bearer ${session.token}`,
-    'Content-Type': 'application/json',
-  };
-}
-
-function trimTrailingSlashes(url) {
-  return String(url || '').replace(/\/+$/, '');
 }

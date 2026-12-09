@@ -62,37 +62,43 @@
 
 ## 4. Estado Atual & Próximos Passos
 
-A **Onda 5 está concluída, testada (`60/60` Vitest + E2E completo Core + Ondas 1–5 no preview local, 0 erros de console) e publicada na `main`**.
+**Ondas 1–10, Hardening de Segurança e Refatoração de Arquitetura Limpa concluídos e verificados.**
 
 - **Onda 5 — Categorização por Regras, Relatório Mensal & Recorrência Inteligente:**
-  - Tabela `public.categorization_rules` com RLS estrito e exclusão em `public.delete_own_account()` (`supabase/schema.sql`), já aplicada em produção no Supabase (Ondas 1–5 todas aplicadas no banco).
-  - Regras automáticas (`src/domain/categorizationRules.js`, `src/services/categorizationRulesService.js`, `src/hooks/useCategorizationRules.js`, `CategorizationRulesModal.jsx`) aplicadas na importação de planilhas (`StatementImportModal.jsx`) e em lote nas transações em `Outros` no Extrato (`recategorizeTransactionsBatch` em `useLedger.js`).
-  - Relatório mensal exportável (`src/domain/monthlyReport.js`, `src/services/monthlyReportService.js`, `MonthlyReportModal.jsx`, `@media print` em `src/index.css`) com exportação CSV protegida contra CSV Injection e impressão/PDF client-side.
-  - Recorrência inteligente (`src/domain/recurrenceDetection.js`) detectando lançamentos mensais repetidos no Extrato com ação de 1 clique para criar conta fixa ou receita recorrente sem duplicação, e 8 testes em `src/domain/__tests__/wave5.test.js`.
-  - **Importação expandida (`.csv`, `.xlsx`, `.ofx`, `.pdf`):** parser OFX (SGML/XML) puro + extração client-side de extratos PDF (`pdfjs-dist` lazy-loaded com worker local em `worker-src 'self'`), deduplicação por `import_hash` e Análise Inteligente de Extrato (`src/domain/statementIntelligence.js`).
+  - Tabela `public.categorization_rules` com RLS estrito e exclusão em `public.delete_own_account()` (`supabase/schema.sql`).
+  - Regras automáticas, relatório mensal (CSV/PDF client-side), detecção de recorrências e importação expandida (`.csv`, `.xlsx`, `.ofx`, `.pdf` com `pdfjs-dist` + `worker-src 'self'`).
 - **Onda 6 — Aba Investimentos (Fases 6A + 6B):**
-  - Tabelas `public.investments` e `public.investment_movements` com RLS estrito e exclusão em `public.delete_own_account()` (`supabase/schema.sql`), já aplicadas em produção no Supabase.
-  - Carteira multi-classe (Renda Fixa, Ações, FIIs, Cripto, Exterior, Previdência, Outros), movimentações (Aporte / Resgate / Provento), KPIs, Donut de alocação, Metas de alocação & Rebalanceamento (`src/domain/investments.js`), cotações online via CoinGecko + Brapi (`src/services/marketQuotesService.js`, CSP atualizada em `vite.config.js`) e integração no Relatório Mensal.
+  - Tabelas `public.investments` e `public.investment_movements` com RLS estrito e cotações online via CoinGecko + Brapi.
 - **Onda 7 — Dashboard Consolidado & KPIs Executivos:**
-  - Domínio puro (`src/domain/consolidatedDashboard.js`, `src/domain/__tests__/consolidatedDashboard.test.js`) sem nova tabela no banco.
-  - `ConsolidatedKpisCard.jsx`: 5 KPIs executivos (**Patrimônio Líquido**, **Comprometimento da Renda %**, **Runway em meses**, **Taxa de Poupança %** e **Próximo Alívio de Dívida**) + gráfico **Evolução Real (6 Meses — Entradas vs. Saídas)**.
-  - Upgrades em `CashflowProjectionCard.jsx` (toggle **Visão Completa** empilhando Assinaturas + Contas Fixas + Parcelas vs. **Assinaturas**) e `CategoryDistributionCard.jsx` (toggle **Extrato Real** vs. **Assinaturas**), `73/73` testes Vitest e E2E completo.
+  - `ConsolidatedKpisCard.jsx`: 5 KPIs executivos, evolução 6M e gráficos empilhados 12M/Donut.
+- **Onda 8 — Cartões, Orçamentos & Segurança:**
+  - Tabelas `public.credit_cards` e `public.category_budgets`, simulador de quitação de dívidas, fila de retry de sincronização, 2FA/MFA TOTP (`MfaSecuritySection.jsx`), Modo Privacidade (`Shift+P`) e atalho PWA quick-add.
+- **Onda 9 — Inteligência & Dia a Dia:**
+  - Tabelas `public.card_installments`, `public.bank_accounts` e `public.shared_expenses`, auto-conciliação, alertas MoM, reserva de emergência, divisão de despesas e entrada rápida via NLP (`QuickTextEntryBar.jsx`).
+- **Onda 10 — Assistente IA (`supabase/functions/ai-assistant`):**
+  - Tabela `public.ai_usage_monthly` + RPCs `consume_ai_quota` / `get_ai_quota`, proxy seguro com validação JWT + CORS restrito, roteamento Groq/OpenRouter/Gemini, contexto multimês, memória curta e guardrails anti-jailbreak.
+- **Hardening de Segurança & Qualidade:**
+  - Fontes self-hosted (`@fontsource/geist`, `@fontsource/inter`, `@fontsource/jetbrains-mono`), CSP estrita em `vite.config.js`, workflow manual OWASP ZAP (`.github/workflows/zap-baseline.yml`), `supabase/schema.sql` consolidado com todas as tabelas (Ondas 1–10) e exclusão LGPD completa.
+  - **Clean Architecture & Engenharia:** cliente REST único (`src/services/supabaseRestClient.js`), modularização de `App.jsx` (`appHelpers.js`, `useAppModals.js`, `MainNavigationTabs.jsx`, `DashboardTabView.jsx`, `SubscriptionsTabView.jsx`, `AppModalsHost.jsx`), `CloudAccountModal.jsx` (`src/components/cloud/*`) e `cloudSyncService.js` (`src/services/cloud/*`).
+  - **Toolchain & Gates:** Vite 6 + Vitest 3 (`0` vulnerabilidades em produção), ESLint 9 (`eslint.config.js` com regras de Explicit Flow Coding), `tsc -p jsconfig.json --noEmit`, testes de serviços/hooks e Playwright smoke E2E integrado no `.github/workflows/deploy.yml`.
 
 ---
 
 ## 5. Backlog Técnico / Próximas Melhorias
 
-### Itens técnicos de manutenção (oportunistas)
-- Rodar `npm audit` e avaliar as vulnerabilidades reportadas após `npm install read-excel-file` (verificar se vêm de devDependencies ou de produção).
-- Adicionar `<meta name="mobile-web-app-capable" content="yes" />` em `index.html` para eliminar o aviso de deprecação de `apple-mobile-web-app-capable` no Chromium.
+- Expandir cobertura E2E Playwright para fluxos de Extrato, Cartões e Investimentos.
+- Consolidação de fatura mensal de cartão vinculando compras parceladas/avulsas ao pagamento no Extrato.
 
 ---
 
 ## 6. Comandos Úteis
 
 ```bash
-npm run dev      # Servidor de desenvolvimento Vite
-npm test         # Suíte Vitest (atualmente 10 arquivos, 52 testes passando)
-npm run build    # Build de produção em dist/ (injeta CSP estrita)
-npm run preview  # Preview local da build de produção (ex: --port 4173)
+npm run dev       # Servidor de desenvolvimento Vite
+npm run lint      # ESLint (Explicit Flow Coding + React Hooks)
+npm run typecheck # Checagem estática JSDoc/TS (tsc --noEmit)
+npm test          # Suíte Vitest (23 arquivos, 103 testes: domínio, serviços e hooks)
+npm run build     # Build de produção em dist/ (injeta CSP estrita)
+npm run test:e2e  # Smoke E2E Playwright (Chromium contra vite preview)
+npm run preview   # Preview local da build de produção
 ```

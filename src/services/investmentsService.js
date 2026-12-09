@@ -4,12 +4,17 @@ import {
   normalizeInvestment,
   normalizeInvestmentMovement,
 } from '../domain/investments';
-import { canSyncCashflowToSupabase } from './cashflowService';
 import {
   readStorageJSON,
   removeStorageKey,
   writeStorageJSON,
 } from './storageService';
+import {
+  canSyncToSupabase,
+  deleteSupabaseRow,
+  fetchSupabaseTable,
+  upsertSupabaseRow,
+} from './supabaseRestClient';
 
 /**
  * Hybrid localStorage + Supabase REST persistence for Wave 6
@@ -58,48 +63,41 @@ export function clearLocalInvestments() {
 }
 
 export async function fetchRemoteInvestmentsData(session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return null;
+  if (!canSyncToSupabase(session, cloudConfig)) return null;
 
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  const [invRes, movRes] = await Promise.all([
-    fetch(
-      `${baseUrl}/rest/v1/investments?user_id=eq.${uidFilter}&select=*&order=created_at.asc`,
-      { headers }
-    ),
-    fetch(
-      `${baseUrl}/rest/v1/investment_movements?user_id=eq.${uidFilter}&select=*&order=occurred_date.desc`,
-      { headers }
-    ),
+  const bundleError = 'Falha ao carregar investimentos da nuvem.';
+  const [investments, movements] = await Promise.all([
+    fetchSupabaseTable({
+      table: 'investments',
+      order: 'created_at.asc',
+      normalizer: normalizeInvestment,
+      session,
+      cloudConfig,
+      errorMessage: bundleError,
+    }),
+    fetchSupabaseTable({
+      table: 'investment_movements',
+      order: 'occurred_date.desc',
+      normalizer: normalizeInvestmentMovement,
+      session,
+      cloudConfig,
+      errorMessage: bundleError,
+    }),
   ]);
 
-  if (!invRes.ok || !movRes.ok) {
-    throw new Error('Falha ao carregar investimentos da nuvem.');
-  }
-
-  const [rawInv, rawMov] = await Promise.all([invRes.json(), movRes.json()]);
   return {
-    investments: mapIfArray(rawInv, normalizeInvestment),
-    movements: mapIfArray(rawMov, normalizeInvestmentMovement),
+    investments: investments || [],
+    movements: movements || [],
   };
 }
 
 export async function upsertRemoteInvestment(investment, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = {
-    ...buildSupabaseHeaders(session, cloudConfig),
-    'Content-Type': 'application/json',
-    Prefer: 'resolution=merge-duplicates',
-  };
-
-  await fetch(`${baseUrl}/rest/v1/investments`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(toSupabaseInvestmentRow(investment, session.uid)),
+  await upsertSupabaseRow({
+    table: 'investments',
+    payload: toSupabaseInvestmentRow(investment, session?.uid),
+    session,
+    cloudConfig,
+    throwOnError: false,
   });
 }
 
@@ -108,17 +106,13 @@ export async function deleteRemoteInvestment(
   session,
   cloudConfig
 ) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const idFilter = encodeURIComponent(investmentId);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  await fetch(
-    `${baseUrl}/rest/v1/investments?id=eq.${idFilter}&user_id=eq.${uidFilter}`,
-    { method: 'DELETE', headers }
-  );
+  await deleteSupabaseRow({
+    table: 'investments',
+    id: investmentId,
+    session,
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 export async function upsertRemoteInvestmentMovement(
@@ -126,36 +120,13 @@ export async function upsertRemoteInvestmentMovement(
   session,
   cloudConfig
 ) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = {
-    ...buildSupabaseHeaders(session, cloudConfig),
-    'Content-Type': 'application/json',
-    Prefer: 'resolution=merge-duplicates',
-  };
-
-  await fetch(`${baseUrl}/rest/v1/investment_movements`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(toSupabaseMovementRow(movement, session.uid)),
+  await upsertSupabaseRow({
+    table: 'investment_movements',
+    payload: toSupabaseMovementRow(movement, session?.uid),
+    session,
+    cloudConfig,
+    throwOnError: false,
   });
-}
-
-function buildSupabaseHeaders(session, cloudConfig) {
-  return {
-    apikey: cloudConfig.supabaseAnonKey,
-    Authorization: `Bearer ${session.token}`,
-  };
-}
-
-function trimTrailingSlashes(url) {
-  return String(url || '').replace(/\/+$/, '');
-}
-
-function mapIfArray(rawList, mapper) {
-  if (!Array.isArray(rawList)) return [];
-  return rawList.map(mapper);
 }
 
 function toSupabaseInvestmentRow(inv, userId) {
