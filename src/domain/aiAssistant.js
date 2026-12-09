@@ -147,6 +147,135 @@ export function mergeAiCategorizationResults({
 /**
  * Builds a compact, PII-free numeric financial snapshot for AI Q&A.
  */
+const PT_MONTH_TOKENS = [
+  { month: 1, patterns: ['janeiro', 'jan'] },
+  { month: 2, patterns: ['fevereiro', 'fev'] },
+  { month: 3, patterns: ['marco', 'mar'] },
+  { month: 4, patterns: ['abril', 'abr'] },
+  { month: 5, patterns: ['maio', 'mai'] },
+  { month: 6, patterns: ['junho', 'jun'] },
+  { month: 7, patterns: ['julho', 'jul'] },
+  { month: 8, patterns: ['agosto', 'ago'] },
+  { month: 9, patterns: ['setembro', 'set'] },
+  { month: 10, patterns: ['outubro', 'out'] },
+  { month: 11, patterns: ['novembro', 'nov'] },
+  { month: 12, patterns: ['dezembro', 'dez'] },
+];
+
+/**
+ * Extracts a YYYY-MM month key referenced in a PT-BR question (e.g. "novembro", "03/2026", "mês passado").
+ */
+export function extractMentionedMonthKey(
+  rawQuestion,
+  referenceMonthKey = new Date().toISOString().slice(0, 7)
+) {
+  const normalized = normalizeAiCacheKey(rawQuestion);
+  if (!normalized) return null;
+
+  const [refYear, refMonth] = parseYearMonth(referenceMonthKey);
+
+  if (/\bmes passado\b/.test(normalized)) {
+    return shiftMonthKey(refYear, refMonth, -1);
+  }
+
+  const isoMatch = normalized.match(/\b(20\d{2})-(0[1-9]|1[0-2])\b/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2]}`;
+  }
+
+  const slashMatch = normalized.match(/\b(0?[1-9]|1[0-2])\/(20\d{2}|\d{2})\b/);
+  if (slashMatch) {
+    const monthStr = String(Number(slashMatch[1])).padStart(2, '0');
+    const yearStr = resolveFullYear(slashMatch[2]);
+    return `${yearStr}-${monthStr}`;
+  }
+
+  for (const entry of PT_MONTH_TOKENS) {
+    for (const token of entry.patterns) {
+      const regex = new RegExp(`\\b${token}\\b(?:\\s+(?:de\\s+)?(20\\d{2}|\\d{2}))?`);
+      const match = normalized.match(regex);
+      if (!match) continue;
+
+      const monthStr = String(entry.month).padStart(2, '0');
+      if (match[1]) {
+        return `${resolveFullYear(match[1])}-${monthStr}`;
+      }
+      const inferredYear = resolveInferredYear(entry.month, refYear, refMonth);
+      return `${inferredYear}-${monthStr}`;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Builds a compact descending summary of the last N months that have transactions.
+ */
+export function buildMonthlyHistorySummary(transactions = [], maxMonths = 12) {
+  const safeTransactions = resolveArray(transactions);
+  const monthKeys = new Set();
+
+  for (const tx of safeTransactions) {
+    const monthKey = String(tx?.occurredDate || '').slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(monthKey)) {
+      monthKeys.add(monthKey);
+    }
+  }
+
+  const sortedMonths = Array.from(monthKeys)
+    .sort((first, second) => second.localeCompare(first))
+    .slice(0, maxMonths);
+
+  return sortedMonths.map((monthKey) => {
+    const metrics = calculateMonthlyLedgerMetrics(safeTransactions, monthKey);
+    return {
+      month: monthKey,
+      income: metrics.totalIncome,
+      expense: metrics.totalExpense,
+      net: metrics.netBalance,
+      topCategories: metrics.byCategory.slice(0, 3).map((cat) => ({
+        name: cat.name,
+        amount: cat.amount,
+      })),
+    };
+  });
+}
+
+/**
+ * Enriches a compact financial context with full ledger details if the question mentions another month.
+ */
+export function enrichContextForQuestion(
+  baseContext,
+  transactions = [],
+  question = ''
+) {
+  if (!baseContext || typeof baseContext !== 'object') return baseContext;
+
+  const mentionedMonth = extractMentionedMonthKey(
+    question,
+    baseContext.selectedMonth
+  );
+  if (!mentionedMonth || mentionedMonth === baseContext.selectedMonth) {
+    return baseContext;
+  }
+
+  const metrics = calculateMonthlyLedgerMetrics(transactions, mentionedMonth);
+  return {
+    ...baseContext,
+    mentionedMonthLedger: {
+      month: mentionedMonth,
+      transactionCount: metrics.count,
+      totalIncome: metrics.totalIncome,
+      totalExpense: metrics.totalExpense,
+      netBalance: metrics.netBalance,
+      topCategories: metrics.byCategory.slice(0, 8),
+    },
+  };
+}
+
+/**
+ * Builds a compact, PII-free numeric financial snapshot for AI Q&A.
+ */
 export function buildCompactFinancialContext({
   selectedMonth,
   transactions = [],
@@ -159,6 +288,7 @@ export function buildCompactFinancialContext({
   usdRate = 5.8,
 }) {
   const ledgerMetrics = calculateMonthlyLedgerMetrics(transactions, selectedMonth);
+  const monthlyHistory = buildMonthlyHistorySummary(transactions, 12);
   const subMetrics = calculateFinancialMetrics(subscriptions, usdRate);
   const goalsSummary = calculateGoalsSummary(resolveArray(savingsGoals), 0);
   const portfolioSummary = calculatePortfolioSummary({
@@ -180,6 +310,7 @@ export function buildCompactFinancialContext({
       netBalance: ledgerMetrics.netBalance,
       topCategories: ledgerMetrics.byCategory.slice(0, 6),
     },
+    monthlyHistory,
     subscriptions: {
       activeCount: subMetrics.count,
       monthlyTotalBRL: roundMoney(subMetrics.monthlyTotal),
@@ -320,6 +451,35 @@ function sumMonthExpectedIncomes(expectedIncomes, selectedMonth) {
     total += Number(income?.amount) || 0;
   }
   return roundMoney(total);
+}
+
+function parseYearMonth(monthKey) {
+  const parts = String(monthKey || '').split('-');
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  if (Number.isFinite(year) && Number.isFinite(month) && month >= 1 && month <= 12) {
+    return [year, month];
+  }
+  const now = new Date();
+  return [now.getUTCFullYear(), now.getUTCMonth() + 1];
+}
+
+function shiftMonthKey(year, month, deltaMonths) {
+  const date = new Date(Date.UTC(year, month - 1 + deltaMonths, 1));
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+function resolveFullYear(rawYear) {
+  const str = String(rawYear || '').trim();
+  if (str.length === 2) return `20${str}`;
+  return str.slice(0, 4);
+}
+
+function resolveInferredYear(targetMonth, refYear, refMonth) {
+  if (targetMonth > refMonth) return refYear - 1;
+  return refYear;
 }
 
 function resolveArray(value) {

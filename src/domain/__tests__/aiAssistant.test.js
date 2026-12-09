@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildCompactFinancialContext,
+  buildMonthlyHistorySummary,
+  enrichContextForQuestion,
+  extractMentionedMonthKey,
   mergeAiCategorizationResults,
   normalizeAiCacheKey,
   normalizeReceiptExtraction,
@@ -173,5 +176,36 @@ describe('Wave 10 AI Assistant Domain', () => {
       '2026-12-08'
     );
     expect(invalid).toBeNull();
+  });
+
+  it('extracts mentioned month keys and enriches context with multi-month history', () => {
+    expect(extractMentionedMonthKey('e em novembro?', '2026-12')).toBe('2026-11');
+    expect(extractMentionedMonthKey('quanto gastei mês passado?', '2026-01')).toBe('2025-12');
+    expect(extractMentionedMonthKey('resumo de março de 2025', '2026-12')).toBe('2025-03');
+    expect(extractMentionedMonthKey('gastos de 08/2026', '2026-12')).toBe('2026-08');
+    expect(extractMentionedMonthKey('como está meu orçamento?', '2026-12')).toBeNull();
+
+    const transactions = [
+      { id: '1', type: 'expense', description: 'Aluguel', amount: 1200, occurredDate: '2026-12-05', category: 'Moradia' },
+      { id: '2', type: 'expense', description: 'Mercado', amount: 650, occurredDate: '2026-11-10', category: 'Mercado' },
+      { id: '3', type: 'income', description: 'Salário', amount: 4000, occurredDate: '2026-11-05', category: 'Renda' },
+    ];
+
+    const history = buildMonthlyHistorySummary(transactions, 12);
+    expect(history).toHaveLength(2);
+    expect(history[0].month).toBe('2026-12');
+    expect(history[1].month).toBe('2026-11');
+    expect(history[1].expense).toBe(650);
+
+    const base = buildCompactFinancialContext({
+      selectedMonth: '2026-12',
+      transactions,
+    });
+    expect(base.monthlyHistory).toHaveLength(2);
+
+    const enriched = enrichContextForQuestion(base, transactions, 'e em novembro?');
+    expect(enriched.mentionedMonthLedger.month).toBe('2026-11');
+    expect(enriched.mentionedMonthLedger.totalExpense).toBe(650);
+    expect(enriched.mentionedMonthLedger.totalIncome).toBe(4000);
   });
 });
