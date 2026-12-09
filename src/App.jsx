@@ -52,6 +52,7 @@ import {
 } from './domain/consolidatedDashboard';
 import { findReconciliationMatches } from './domain/reconciliation';
 import { calculateMonthOverMonthComparison } from './domain/monthlyComparison';
+import { buildCompactFinancialContext } from './domain/aiAssistant';
 import { formatCurrency, formatRateBR, formatShortDate } from './domain/formatters';
 import {
   exportBackupToJson,
@@ -85,6 +86,7 @@ import { useSyncStatus } from './hooks/useSyncStatus';
 import { useCreditCards } from './hooks/useCreditCards';
 import { useCategoryBudgets } from './hooks/useCategoryBudgets';
 import { useWave9State } from './hooks/useWave9State';
+import { useAiAssistant } from './hooks/useAiAssistant';
 import { Header } from './components/Header';
 import { FinancialSummaryCard } from './components/FinancialSummaryCard';
 import { UpcomingBillsCard } from './components/UpcomingBillsCard';
@@ -202,6 +204,7 @@ const SubscriptionModal = lazy(() => import('./components/SubscriptionModal'));
 const CloudAccountModal = lazy(() => import('./components/CloudAccountModal'));
 const PrivacyPolicyModal = lazy(() => import('./components/PrivacyPolicyModal'));
 const EmailConfirmedModal = lazy(() => import('./components/EmailConfirmedModal'));
+const AiAssistantModal = lazy(() => import('./components/AiAssistantModal'));
 
 /**
  * Top-level view orchestrator for PulseFi.
@@ -362,6 +365,7 @@ export default function App() {
   const [isStatementImportOpen, setIsStatementImportOpen] = useState(false);
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [isAiModalOpen, setIsAiModalOpen] = useState(false);
   const [investmentModalState, setInvestmentModalState] = useState({
     isOpen: false,
     editingInvestment: null,
@@ -560,6 +564,37 @@ export default function App() {
     cloudConfig: cloudAuth.cloudConfig,
     selectedMonth: cashflow.selectedMonth,
   });
+
+  const aiAssistant = useAiAssistant({
+    session: cloudAuth.session,
+    cloudConfig: cloudAuth.cloudConfig,
+  });
+
+  const aiFinancialContext = useMemo(
+    () =>
+      buildCompactFinancialContext({
+        selectedMonth: cashflow.selectedMonth,
+        transactions: ledger.transactions,
+        subscriptions: workspaceSubscriptions,
+        payableBills: cashflow.payableBills,
+        expectedIncomes: cashflow.expectedIncomes,
+        debtInstallments: debtsState.debtInstallments,
+        savingsGoals: savingsGoals.goals,
+        investments: investmentsState.investments,
+        usdRate,
+      }),
+    [
+      cashflow.selectedMonth,
+      cashflow.payableBills,
+      cashflow.expectedIncomes,
+      ledger.transactions,
+      workspaceSubscriptions,
+      debtsState.debtInstallments,
+      savingsGoals.goals,
+      investmentsState.investments,
+      usdRate,
+    ]
+  );
 
   const consolidatedKpis = useMemo(
     () =>
@@ -1273,6 +1308,7 @@ export default function App() {
         onTogglePrivacyMode={togglePrivacyMode}
         hasActiveAlerts={hasActiveAlerts}
         onOpenCloudModal={(tab) => setCloudModalState({ isOpen: true, tab })}
+        onOpenAiModal={() => setIsAiModalOpen(true)}
       />
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 lg:py-8 pb-36 sm:pb-24 lg:pb-12">
@@ -2120,6 +2156,31 @@ export default function App() {
               showToast('Relatório CSV exportado!');
             }}
             onClose={() => setIsReportModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {isAiModalOpen && (
+        <Suspense fallback={null}>
+          <AiAssistantModal
+            isOpen={isAiModalOpen}
+            onClose={() => setIsAiModalOpen(false)}
+            aiState={aiAssistant}
+            financialContext={aiFinancialContext}
+            transactions={ledger.transactions}
+            categorizationRules={categorizationRules.rules}
+            categories={allCategories}
+            onSaveTransaction={(draft) => ledger.saveTransaction(draft)}
+            onRecategorizeBatch={(updates) =>
+              ledger.recategorizeTransactionsBatch(updates)
+            }
+            onSaveCategorizationRule={(ruleDraft) =>
+              categorizationRules.saveRule(ruleDraft)
+            }
+            onOpenCloudModal={() =>
+              setCloudModalState({ isOpen: true, tab: 'cloud', authMode: 'signup' })
+            }
+            onShowToast={showToast}
           />
         </Suspense>
       )}

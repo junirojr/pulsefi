@@ -36,7 +36,12 @@ export const STORAGE_KEYS = {
   CLOUD_CONFIG: 'pulsefi_cloud_config_v1',
   ALERT_PREFS: 'pulsefi_alert_prefs_v1',
   LAST_NOTIFIED: 'pulsefi_last_notified_v1',
+  AI_CONSENT: 'pulsefi_ai_consent_v1',
+  AI_CATEGORY_CACHE: 'pulsefi_ai_category_cache_v1',
 };
+
+export const AI_DEFAULT_MONTHLY_LIMIT = 30;
+export const AI_MAX_BATCH_SIZE = 25;
 
 export const FUNDING_SOURCES = [
   'Salário',
