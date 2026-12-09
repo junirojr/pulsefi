@@ -4,6 +4,7 @@ import {
   AI_MAX_BATCH_SIZE,
 } from '../domain/constants';
 import {
+  enrichContextForQuestion,
   mergeAiCategorizationResults,
   normalizeReceiptExtraction,
   planHybridCategorization,
@@ -92,9 +93,19 @@ export function useAiAssistant({ session, cloudConfig }) {
   }, [isCloudReady, session, cloudConfig]);
 
   const askQuestion = useCallback(
-    async ({ question, financialContext }) => {
+    async ({ question, financialContext, transactions = [] }) => {
       const cleanQuestion = sanitizeTextForAi(question).slice(0, 500);
       if (!cleanQuestion) return null;
+
+      const enrichedContext = enrichContextForQuestion(
+        financialContext,
+        transactions,
+        cleanQuestion
+      );
+      const recentHistory = chatMessages.slice(-4).map((msg) => ({
+        role: msg.role,
+        text: sanitizeTextForAi(msg.text).slice(0, 400),
+      }));
 
       setError('');
       setIsLoading(true);
@@ -108,7 +119,8 @@ export function useAiAssistant({ session, cloudConfig }) {
           action: 'chat',
           payload: {
             question: cleanQuestion,
-            context: financialContext,
+            context: enrichedContext,
+            history: recentHistory,
           },
           session,
           cloudConfig,
@@ -135,7 +147,7 @@ export function useAiAssistant({ session, cloudConfig }) {
         setIsLoading(false);
       }
     },
-    [session, cloudConfig]
+    [chatMessages, session, cloudConfig]
   );
 
   const parseReceiptImage = useCallback(

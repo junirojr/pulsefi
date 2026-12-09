@@ -116,12 +116,12 @@ export function AiAssistantModal({
     const trimmed = questionDraft.trim();
     if (!trimmed || isLoading) return;
     setQuestionDraft('');
-    await askQuestion({ question: trimmed, financialContext });
+    await askQuestion({ question: trimmed, financialContext, transactions });
   };
 
   const handleQuickPrompt = async (promptText) => {
     if (isLoading) return;
-    await askQuestion({ question: promptText, financialContext });
+    await askQuestion({ question: promptText, financialContext, transactions });
   };
 
   const handleReceiptFileChange = async (changeEvent) => {
