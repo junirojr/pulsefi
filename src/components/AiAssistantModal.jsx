@@ -109,6 +109,15 @@ export function AiAssistantModal({
     [transactions]
   );
 
+  const activeCategorizationUpdates = useMemo(() => {
+    if (!categorizationResult || !Array.isArray(categorizationResult.updates)) {
+      return [];
+    }
+    return categorizationResult.updates.filter(
+      (item) => item.category && item.category !== 'Outros'
+    );
+  }, [categorizationResult]);
+
   if (!isOpen) return null;
 
   const handleAskSubmit = async (formEvent) => {
@@ -194,15 +203,6 @@ export function AiAssistantModal({
       };
     });
   };
-
-  const activeCategorizationUpdates = useMemo(() => {
-    if (!categorizationResult || !Array.isArray(categorizationResult.updates)) {
-      return [];
-    }
-    return categorizationResult.updates.filter(
-      (item) => item.category && item.category !== 'Outros'
-    );
-  }, [categorizationResult]);
 
   const handleApplyCategorizations = () => {
     if (!categorizationResult || activeCategorizationUpdates.length === 0) return;

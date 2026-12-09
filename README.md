@@ -1,6 +1,6 @@
-# PulseFi — Gestão Financeira de Assinaturas
+# PulseFi — Controle Financeiro Pessoal
 
-**PulseFi** é uma aplicação web moderna, responsiva e instalável (**PWA**) para controle financeiro de assinaturas e serviços recorrentes. Projetada com estética Dark Mode inspirada em produtos SaaS financeiros (Linear / Stripe), funciona offline no navegador via `localStorage` e conta com camada híbrida plugável para sincronização em nuvem e alertas.
+**PulseFi** é uma aplicação web moderna, responsiva e instalável (**PWA**) para controle financeiro pessoal completo. Funciona **offline-first** no navegador via `localStorage` e conta com sincronização híbrida plugável (Supabase PostgreSQL com RLS + MFA, ou Firebase), Assistente IA via Edge Function e deploy automático no GitHub Pages.
 
 🔗 **Demo ao vivo:** [junirojr.github.io/pulsefi](https://junirojr.github.io/pulsefi/)
 
@@ -8,105 +8,58 @@
 
 ## ✨ Funcionalidades
 
-- **Workspaces Independentes:** alterne entre *Pessoal & Trabalho*, *Pessoal* e *Trabalho* recalculando KPIs, orçamento, fluxo de caixa e gráficos em tempo real.
-- **KPIs & Meta de Orçamento Mensal:**
-  - **Total Mensal Projetado** (`Mensais + Anuais / 12` já convertidos para `R$`).
-  - **Compromisso Anual** e **Ticket Médio**.
-  - **Orçamento Mensal:** teto configurável com barra de progresso e alerta visual (verde, âmbar a partir de 80% e vermelho quando excedido).
-- **Fluxo de Caixa 12 Meses:** gráfico de barras empilhadas destacando gastos mensais recorrentes, picos de renovações anuais no mês exato da cobrança e linha tracejada de referência do orçamento.
-- **Alertas de 7 Dias + Marcar como Paga:** avança automaticamente a data de vencimento (+1 mês ou +1 ano), respeitando meses com menos dias.
-- **Multi-moeda (BRL / USD):** cadastre serviços em `R$` ou `US$` com conversão automática, edição manual ou atualização online via AwesomeAPI.
-- **Gráfico de Distribuição (Donut Chart):** alocação mensal por categoria (*Streaming*, *Software & Nuvem*, *Saúde & Fitness*, *Educação*, *Outros*).
-- **Nuvem Híbrida Plugável (Fase 4):**
-  - **Modo Local / Sandbox** pronto sem chaves externas (preserva uso offline como convidado).
-  - **Adaptadores Firebase e Supabase:** login e sincronização automática de assinaturas, orçamento e taxa USD (configurável via `.env` ou direto no modal **Nuvem & Alertas**).
-- **Notificações & Alertas por E-mail (Fase 4):**
-  - Notificações nativas no navegador (Web Notifications API) com checagem diária automática e botão de teste.
-  - Disparo de resumo por e-mail via **Webhook / Cloud Function** ou **EmailJS**.
-- **Portabilidade de Dados & PWA:** exportação `.csv` (UTF-8 BOM), backup `.json`, `manifest.webmanifest`, ícones dedicados e Service Worker offline (`sw.js`).
+- **Dashboard Executivo:** Patrimônio Líquido, Comprometimento da Renda, Runway, Taxa de Poupança, Evolução Real (6 meses), Fluxo Projetado (12 meses), Reserva de Emergência, Saldos Bancários e Orçamentos por Categoria.
+- **Contas & Renda:** receitas previstas, contas a pagar, **Sobra Prevista** conectada a metas e dívidas, toggles de 1 clique e Calendário Unificado.
+- **Cartões de Crédito:** gestão de cartões, limites, fechamento/vencimento e parcelamentos no cartão.
+- **Extrato & Importação:** lançamentos vinculados sem dupla contagem, entrada rápida em linguagem natural (NLP), conciliação automática, regras de categorização, detecção de recorrências e importação `.csv`, `.xlsx`, `.ofx` e `.pdf`.
+- **Assinaturas:** workspaces (*Pessoal* / *Trabalho*), catálogo com 30 serviços, multi-moeda `BRL` / `USD` (AwesomeAPI), histórico de preços, auditoria/faxina e alertas (navegador / Webhook / EmailJS).
+- **Dívidas & Metas:** dívidas formais e informais por contraparte, simulador de quitação e metas de economia.
+- **Investimentos:** carteira multi-classe, aportes/resgates/proventos, rebalanceamento e cotações online (CoinGecko / Brapi).
+- **Assistente IA & Relatórios:** proxy seguro via Supabase Edge Function (`ai-assistant`) com cota mensal, além de relatório mensal exportável em CSV e PDF (`@media print`).
+- **Segurança & Privacidade:** CSP estrita em produção, fontes self-hosted (`@fontsource/*`), 2FA/MFA (TOTP), Modo Privacidade (`Shift+P`), RLS estrito e exclusão de conta LGPD (`delete_own_account()`).
 
 ---
 
 ## 🏗️ Arquitetura & Padrões de Código
 
-O projeto adota **Clean Architecture leve** orientada a **KISS, DRY e YAGNI**, separando regras puras de negócio, integrações externas, estado React e apresentação:
+O projeto segue **Clean Architecture leve** (KISS, DRY, YAGNI) e **Explicit Flow Coding** (guard clauses / early returns):
 
 ```text
-firestore.rules                    # Regras de segurança Cloud Firestore (owner-only + validação)
-supabase/schema.sql                # Tabela PostgreSQL + políticas RLS para Supabase
-cloud-functions/                   # Exemplo de Cloud Function / Edge Function para e-mail (Resend)
-.env.example                       # Variáveis opcionais de build para Firebase / Supabase
-public/
-├── icons/                         # Ícones PWA (192x192, 512x512 e SVG)
-├── manifest.webmanifest           # Manifesto PWA (standalone, dark theme)
-└── sw.js                          # Service Worker offline-first seguro para GitHub Pages
+supabase/
+├── schema.sql                     # Schema consolidado (Ondas 1–10), RLS, MFA e LGPD
+└── functions/ai-assistant/        # Edge Function proxy para Assistente IA
+docs/                              # Migrações históricas e guia de setup da IA
+e2e/                               # Smoke tests Playwright (Chromium)
 src/
 ├── domain/                        # Regras puras de negócio (0 dependências de React/DOM)
-│   ├── constants.js               # Categorias, workspaces, moedas, provedores e chaves
-│   ├── formatters.js              # Formatação de moeda (BRL/USD), câmbio e datas
-│   ├── subscriptions.js           # KPIs, orçamento, projeção 12 meses, câmbio e filtros
-│   ├── alerts.js                  # Montagem de resumo e janela diária de alertas
-│   └── mockData.js                # Dados iniciais realistas com datas dinâmicas
-├── services/                      # Efeitos externos isolados (Browser / HTTP / Cloud)
-│   ├── storageService.js          # Leitura/escrita segura no localStorage
-│   ├── exchangeRateService.js     # Consulta online USD -> BRL (AwesomeAPI)
-│   ├── transferService.js         # Exportação CSV/JSON e validação de importação JSON
-│   ├── cloudSyncService.js        # Adaptador plugável (Local Sandbox, Firebase, Supabase)
-│   └── notificationService.js     # Web Notifications API + disparo Webhook / EmailJS
-├── hooks/                         # Estado e interações reutilizáveis
-│   ├── useSubscriptions.js
-│   ├── useUsdRate.js
-│   ├── useMonthlyBudget.js
-│   ├── useCloudAuthSync.js
-│   ├── useAlerts.js
-│   ├── usePwaInstall.js
-│   ├── useToast.js
-│   └── useClickOutside.js
-├── components/                    # Componentes focados e legíveis (SRP)
-│   ├── Header.jsx
-│   ├── FinancialSummaryCard.jsx
-│   ├── CashflowProjectionCard.jsx
-│   ├── UpcomingBillsCard.jsx
-│   ├── CategoryDistributionCard.jsx
-│   ├── SubscriptionFilters.jsx
-│   ├── SubscriptionRow.jsx
-│   ├── SubscriptionModal.jsx
-│   ├── CloudAccountModal.jsx
-│   ├── MobileBottomNav.jsx
-│   ├── CategoryIcon.jsx
-│   ├── PulseFiLogo.jsx
-│   └── Toast.jsx
-└── App.jsx                        # Orquestrador fino compondo hooks e componentes
+├── services/                      # Persistência local/nuvem, cliente REST único e parsers
+│   ├── supabaseRestClient.js      # Cliente PostgREST compartilhado (@ts-check)
+│   └── cloud/                     # Drivers plugáveis (local, supabase, firebase) + OAuth
+├── hooks/                         # Estado React, side-effects e sincronização híbrida
+└── components/                    # UI acessível em PT-BR (views, layout, cloud e modais)
 ```
-
----
-
-## ☁️ Como Conectar Firebase, Supabase ou Alertas por E-mail
-
-1. **Firebase:** crie um projeto no Firebase Console, habilite **Authentication (Email/Password)** e **Firestore**, publique [`firestore.rules`](firestore.rules) e informe `VITE_FIREBASE_API_KEY` + `VITE_FIREBASE_PROJECT_ID` no `.env` (ou direto no modal **Nuvem & Alertas**).
-2. **Supabase:** execute [`supabase/schema.sql`](supabase/schema.sql) no SQL Editor do seu projeto Supabase, habilite os provedores de Auth desejados (Email / Google) e informe `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`.
-3. **E-mail Automático:** faça deploy do exemplo [`cloud-functions/send-email-alert.example.js`](cloud-functions/send-email-alert.example.js) (Vercel/Cloudflare/Firebase Functions) ou configure o **EmailJS** na aba **Alertas & E-mail**.
 
 ---
 
 ## 🚀 Rodando Localmente
 
 ```bash
-cd pulsefi
 npm install
+npm run lint
+npm run typecheck
 npm test
 npm run dev
 ```
 
-Para gerar o bundle de produção:
+Para validar o build de produção com CSP e rodar o smoke E2E:
 
 ```bash
 npm run build
-npm run preview
+npm run test:e2e
 ```
 
 ---
 
-## 🌐 Deploy (GitHub Pages)
+## 🌐 Deploy & CI (GitHub Pages)
 
-O workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) publica automaticamente a pasta `./dist` no GitHub Pages a cada `git push` na branch `main`.
+O workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) executa `lint`, `typecheck`, `test`, `build` e `test:e2e` (Playwright) e publica `./dist` no GitHub Pages a cada push na branch `main`.

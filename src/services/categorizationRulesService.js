@@ -3,12 +3,16 @@ import {
   normalizeCategorizationRule,
   sortCategorizationRules,
 } from '../domain/categorizationRules';
-import { canSyncCashflowToSupabase } from './cashflowService';
 import {
   readStorageJSON,
   removeStorageKey,
   writeStorageJSON,
 } from './storageService';
+import {
+  deleteSupabaseRow,
+  fetchSupabaseTable,
+  upsertSupabaseRow,
+} from './supabaseRestClient';
 
 /**
  * Hybrid localStorage + Supabase REST persistence for Wave 5 public.categorization_rules.
@@ -29,24 +33,16 @@ export function clearLocalCategorizationRules() {
 }
 
 export async function fetchRemoteCategorizationRules(session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return null;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  const response = await fetch(
-    `${baseUrl}/rest/v1/categorization_rules?user_id=eq.${uidFilter}&select=*&order=priority.asc,created_at.asc`,
-    { headers }
-  );
-
-  if (!response.ok) {
-    throw new Error('Falha ao carregar regras de categorização da nuvem.');
-  }
-
-  const rawRows = await response.json();
-  if (!Array.isArray(rawRows)) return [];
-  return sortCategorizationRules(rawRows.map(normalizeCategorizationRule));
+  const rows = await fetchSupabaseTable({
+    table: 'categorization_rules',
+    order: 'priority.asc,created_at.asc',
+    normalizer: normalizeCategorizationRule,
+    session,
+    cloudConfig,
+    errorMessage: 'Falha ao carregar regras de categorização da nuvem.',
+  });
+  if (!rows) return null;
+  return sortCategorizationRules(rows);
 }
 
 export async function upsertRemoteCategorizationRule(
@@ -54,19 +50,12 @@ export async function upsertRemoteCategorizationRule(
   session,
   cloudConfig
 ) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = {
-    ...buildSupabaseHeaders(session, cloudConfig),
-    'Content-Type': 'application/json',
-    Prefer: 'resolution=merge-duplicates',
-  };
-
-  await fetch(`${baseUrl}/rest/v1/categorization_rules`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(toSupabaseRuleRow(rule, session.uid)),
+  await upsertSupabaseRow({
+    table: 'categorization_rules',
+    payload: toSupabaseRuleRow(rule, session?.uid),
+    session,
+    cloudConfig,
+    throwOnError: false,
   });
 }
 
@@ -75,28 +64,13 @@ export async function deleteRemoteCategorizationRule(
   session,
   cloudConfig
 ) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const idFilter = encodeURIComponent(ruleId);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  await fetch(
-    `${baseUrl}/rest/v1/categorization_rules?id=eq.${idFilter}&user_id=eq.${uidFilter}`,
-    { method: 'DELETE', headers }
-  );
-}
-
-function buildSupabaseHeaders(session, cloudConfig) {
-  return {
-    apikey: cloudConfig.supabaseAnonKey,
-    Authorization: `Bearer ${session.token}`,
-  };
-}
-
-function trimTrailingSlashes(url) {
-  return String(url || '').replace(/\/+$/, '');
+  await deleteSupabaseRow({
+    table: 'categorization_rules',
+    id: ruleId,
+    session,
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 function toSupabaseRuleRow(rule, userId) {

@@ -8,6 +8,12 @@ import {
   removeStorageKey,
   writeStorageJSON,
 } from './storageService';
+import {
+  canSyncToSupabase,
+  deleteSupabaseRow,
+  fetchSupabaseTable,
+  upsertSupabaseRow,
+} from './supabaseRestClient';
 
 /**
  * Hybrid localStorage + Supabase REST persistence for Wave 1 cashflow tables
@@ -40,125 +46,75 @@ export function clearLocalCashflow() {
 }
 
 export function canSyncCashflowToSupabase(session, cloudConfig) {
-  return (
-    Boolean(session) &&
-    session.provider === 'supabase' &&
-    Boolean(session.token) &&
-    Boolean(session.uid) &&
-    Boolean(cloudConfig?.supabaseUrl) &&
-    Boolean(cloudConfig?.supabaseAnonKey)
-  );
+  return canSyncToSupabase(session, cloudConfig);
 }
 
 export async function fetchRemoteCashflow(session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return null;
+  if (!canSyncToSupabase(session, cloudConfig)) return null;
 
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  const [incomesResponse, billsResponse] = await Promise.all([
-    fetch(
-      `${baseUrl}/rest/v1/expected_incomes?user_id=eq.${uidFilter}&select=*&order=expected_date.asc`,
-      { headers }
-    ),
-    fetch(
-      `${baseUrl}/rest/v1/payable_bills?user_id=eq.${uidFilter}&select=*&order=due_date.asc`,
-      { headers }
-    ),
-  ]);
-
-  if (!incomesResponse.ok || !billsResponse.ok) {
-    throw new Error('Falha ao carregar receitas e contas da nuvem.');
-  }
-
-  const [rawIncomes, rawBills] = await Promise.all([
-    incomesResponse.json(),
-    billsResponse.json(),
+  const [expectedIncomes, payableBills] = await Promise.all([
+    fetchSupabaseTable({
+      table: 'expected_incomes',
+      order: 'expected_date.asc',
+      normalizer: normalizeExpectedIncome,
+      session,
+      cloudConfig,
+      errorMessage: 'Falha ao carregar receitas e contas da nuvem.',
+    }),
+    fetchSupabaseTable({
+      table: 'payable_bills',
+      order: 'due_date.asc',
+      normalizer: normalizePayableBill,
+      session,
+      cloudConfig,
+      errorMessage: 'Falha ao carregar receitas e contas da nuvem.',
+    }),
   ]);
 
   return {
-    expectedIncomes: normalizeRemoteList(rawIncomes, normalizeExpectedIncome),
-    payableBills: normalizeRemoteList(rawBills, normalizePayableBill),
+    expectedIncomes: expectedIncomes || [],
+    payableBills: payableBills || [],
   };
-}
-
-function normalizeRemoteList(rawList, normalizer) {
-  if (!Array.isArray(rawList)) return [];
-  return rawList.map(normalizer);
 }
 
 export async function upsertRemoteIncome(income, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = {
-    ...buildSupabaseHeaders(session, cloudConfig),
-    'Content-Type': 'application/json',
-    Prefer: 'resolution=merge-duplicates',
-  };
-
-  await fetch(`${baseUrl}/rest/v1/expected_incomes`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(toSupabaseIncomeRow(income, session.uid)),
+  await upsertSupabaseRow({
+    table: 'expected_incomes',
+    payload: toSupabaseIncomeRow(income, session?.uid),
+    session,
+    cloudConfig,
+    throwOnError: false,
   });
 }
 
 export async function deleteRemoteIncome(incomeId, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const idFilter = encodeURIComponent(incomeId);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  await fetch(
-    `${baseUrl}/rest/v1/expected_incomes?id=eq.${idFilter}&user_id=eq.${uidFilter}`,
-    { method: 'DELETE', headers }
-  );
+  await deleteSupabaseRow({
+    table: 'expected_incomes',
+    id: incomeId,
+    session,
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 export async function upsertRemoteBill(bill, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = {
-    ...buildSupabaseHeaders(session, cloudConfig),
-    'Content-Type': 'application/json',
-    Prefer: 'resolution=merge-duplicates',
-  };
-
-  await fetch(`${baseUrl}/rest/v1/payable_bills`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(toSupabaseBillRow(bill, session.uid)),
+  await upsertSupabaseRow({
+    table: 'payable_bills',
+    payload: toSupabaseBillRow(bill, session?.uid),
+    session,
+    cloudConfig,
+    throwOnError: false,
   });
 }
 
 export async function deleteRemoteBill(billId, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const idFilter = encodeURIComponent(billId);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  await fetch(
-    `${baseUrl}/rest/v1/payable_bills?id=eq.${idFilter}&user_id=eq.${uidFilter}`,
-    { method: 'DELETE', headers }
-  );
-}
-
-function buildSupabaseHeaders(session, cloudConfig) {
-  return {
-    apikey: cloudConfig.supabaseAnonKey,
-    Authorization: `Bearer ${session.token}`,
-  };
-}
-
-function trimTrailingSlashes(url) {
-  return String(url || '').replace(/\/+$/, '');
+  await deleteSupabaseRow({
+    table: 'payable_bills',
+    id: billId,
+    session,
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 function toSupabaseIncomeRow(income, userId) {

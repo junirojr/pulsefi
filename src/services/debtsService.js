@@ -5,12 +5,18 @@ import {
   normalizeDebtEntry,
   normalizeDebtInstallment,
 } from '../domain/debts';
-import { canSyncCashflowToSupabase } from './cashflowService';
 import {
   readStorageJSON,
   removeStorageKey,
   writeStorageJSON,
 } from './storageService';
+import {
+  canSyncToSupabase,
+  deleteSupabaseRow,
+  fetchSupabaseTable,
+  upsertSupabaseRow,
+  upsertSupabaseRows,
+} from './supabaseRestClient';
 
 /**
  * Hybrid localStorage + Supabase REST persistence for Wave 3 debts tables:
@@ -60,84 +66,91 @@ export function clearLocalDebts() {
 }
 
 export async function fetchRemoteDebtsBundle(session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return null;
+  if (!canSyncToSupabase(session, cloudConfig)) return null;
 
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  const [cpResponse, debtsResponse, instResponse, entriesResponse] =
+  const bundleError = 'Falha ao carregar dívidas e contrapartes da nuvem.';
+  const [counterparties, debts, debtInstallments, debtEntries] =
     await Promise.all([
-      fetch(
-        `${baseUrl}/rest/v1/counterparties?user_id=eq.${uidFilter}&select=*&order=name.asc`,
-        { headers }
-      ),
-      fetch(
-        `${baseUrl}/rest/v1/debts?user_id=eq.${uidFilter}&select=*&order=created_at.desc`,
-        { headers }
-      ),
-      fetch(
-        `${baseUrl}/rest/v1/debt_installments?user_id=eq.${uidFilter}&select=*&order=due_date.asc`,
-        { headers }
-      ),
-      fetch(
-        `${baseUrl}/rest/v1/debt_entries?user_id=eq.${uidFilter}&select=*&order=occurred_date.desc`,
-        { headers }
-      ),
-    ]);
-
-  const hasError =
-    !cpResponse.ok ||
-    !debtsResponse.ok ||
-    !instResponse.ok ||
-    !entriesResponse.ok;
-  if (hasError) {
-    throw new Error('Falha ao carregar dívidas e contrapartes da nuvem.');
-  }
-
-  const [rawCounterparties, rawDebts, rawInstallments, rawEntries] =
-    await Promise.all([
-      cpResponse.json(),
-      debtsResponse.json(),
-      instResponse.json(),
-      entriesResponse.json(),
+      fetchSupabaseTable({
+        table: 'counterparties',
+        order: 'name.asc',
+        normalizer: normalizeCounterparty,
+        session,
+        cloudConfig,
+        errorMessage: bundleError,
+      }),
+      fetchSupabaseTable({
+        table: 'debts',
+        order: 'created_at.desc',
+        normalizer: normalizeDebt,
+        session,
+        cloudConfig,
+        errorMessage: bundleError,
+      }),
+      fetchSupabaseTable({
+        table: 'debt_installments',
+        order: 'due_date.asc',
+        normalizer: normalizeDebtInstallment,
+        session,
+        cloudConfig,
+        errorMessage: bundleError,
+      }),
+      fetchSupabaseTable({
+        table: 'debt_entries',
+        order: 'occurred_date.desc',
+        normalizer: normalizeDebtEntry,
+        session,
+        cloudConfig,
+        errorMessage: bundleError,
+      }),
     ]);
 
   return {
-    counterparties: normalizeRemoteList(rawCounterparties, normalizeCounterparty),
-    debts: normalizeRemoteList(rawDebts, normalizeDebt),
-    debtInstallments: normalizeRemoteList(
-      rawInstallments,
-      normalizeDebtInstallment
-    ),
-    debtEntries: normalizeRemoteList(rawEntries, normalizeDebtEntry),
+    counterparties: counterparties || [],
+    debts: debts || [],
+    debtInstallments: debtInstallments || [],
+    debtEntries: debtEntries || [],
   };
 }
 
 export async function upsertRemoteCounterparty(counterparty, session, cloudConfig) {
-  await upsertRemoteRows(
-    'counterparties',
-    toSupabaseCounterpartyRow(counterparty, session?.uid),
+  await upsertSupabaseRow({
+    table: 'counterparties',
+    payload: toSupabaseCounterpartyRow(counterparty, session?.uid),
     session,
-    cloudConfig
-  );
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 export async function deleteRemoteCounterparty(counterpartyId, session, cloudConfig) {
-  await deleteRemoteRow('counterparties', counterpartyId, session, cloudConfig);
+  await deleteSupabaseRow({
+    table: 'counterparties',
+    id: counterpartyId,
+    session,
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 export async function upsertRemoteDebt(debt, session, cloudConfig) {
-  await upsertRemoteRows(
-    'debts',
-    toSupabaseDebtRow(debt, session?.uid),
+  await upsertSupabaseRow({
+    table: 'debts',
+    payload: toSupabaseDebtRow(debt, session?.uid),
     session,
-    cloudConfig
-  );
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 export async function deleteRemoteDebt(debtId, session, cloudConfig) {
-  await deleteRemoteRow('debts', debtId, session, cloudConfig);
+  await deleteSupabaseRow({
+    table: 'debts',
+    id: debtId,
+    session,
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 export async function upsertRemoteDebtInstallments(
@@ -146,12 +159,18 @@ export async function upsertRemoteDebtInstallments(
   cloudConfig
 ) {
   if (!Array.isArray(installments) || installments.length === 0) return;
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
+  if (!canSyncToSupabase(session, cloudConfig)) return;
 
   const rows = installments.map((item) =>
     toSupabaseInstallmentRow(item, session.uid)
   );
-  await upsertRemoteRows('debt_installments', rows, session, cloudConfig);
+  await upsertSupabaseRows({
+    table: 'debt_installments',
+    rows,
+    session,
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 export async function upsertRemoteDebtInstallment(
@@ -159,82 +178,39 @@ export async function upsertRemoteDebtInstallment(
   session,
   cloudConfig
 ) {
-  await upsertRemoteRows(
-    'debt_installments',
-    toSupabaseInstallmentRow(installment, session?.uid),
+  await upsertSupabaseRow({
+    table: 'debt_installments',
+    payload: toSupabaseInstallmentRow(installment, session?.uid),
     session,
-    cloudConfig
-  );
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 export async function upsertRemoteDebtEntry(entry, session, cloudConfig) {
-  await upsertRemoteRows(
-    'debt_entries',
-    toSupabaseEntryRow(entry, session?.uid),
+  await upsertSupabaseRow({
+    table: 'debt_entries',
+    payload: toSupabaseEntryRow(entry, session?.uid),
     session,
-    cloudConfig
-  );
+    cloudConfig,
+    throwOnError: false,
+  });
 }
 
 export async function deleteRemoteDebtEntry(entryId, session, cloudConfig) {
-  await deleteRemoteRow('debt_entries', entryId, session, cloudConfig);
+  await deleteSupabaseRow({
+    table: 'debt_entries',
+    id: entryId,
+    session,
+    cloudConfig,
+    throwOnError: false,
+  });
 }
-
-/* ============================================================================
- * Internal helpers
- * ========================================================================== */
 
 function loadNormalizedArray(storageKey, normalizer) {
   const stored = readStorageJSON(storageKey, []);
   if (!Array.isArray(stored)) return [];
   return stored.map(normalizer);
-}
-
-function normalizeRemoteList(rawList, normalizer) {
-  if (!Array.isArray(rawList)) return [];
-  return rawList.map(normalizer);
-}
-
-async function upsertRemoteRows(tableName, payload, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = {
-    ...buildSupabaseHeaders(session, cloudConfig),
-    'Content-Type': 'application/json',
-    Prefer: 'resolution=merge-duplicates',
-  };
-
-  await fetch(`${baseUrl}/rest/v1/${tableName}`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
-}
-
-async function deleteRemoteRow(tableName, rowId, session, cloudConfig) {
-  if (!canSyncCashflowToSupabase(session, cloudConfig)) return;
-
-  const baseUrl = trimTrailingSlashes(cloudConfig.supabaseUrl);
-  const headers = buildSupabaseHeaders(session, cloudConfig);
-  const idFilter = encodeURIComponent(rowId);
-  const uidFilter = encodeURIComponent(session.uid);
-
-  await fetch(
-    `${baseUrl}/rest/v1/${tableName}?id=eq.${idFilter}&user_id=eq.${uidFilter}`,
-    { method: 'DELETE', headers }
-  );
-}
-
-function buildSupabaseHeaders(session, cloudConfig) {
-  return {
-    apikey: cloudConfig.supabaseAnonKey,
-    Authorization: `Bearer ${session.token}`,
-  };
-}
-
-function trimTrailingSlashes(url) {
-  return String(url || '').replace(/\/+$/, '');
 }
 
 function toSupabaseCounterpartyRow(counterparty, userId) {
