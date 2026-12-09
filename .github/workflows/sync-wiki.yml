@@ -1,0 +1,47 @@
+name: Sync Wiki
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "wiki/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync_wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sync wiki directory to GitHub Wiki
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          WIKI_DIR="$(mktemp -d)"
+          WIKI_URL="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.wiki.git"
+
+          if ! git clone "$WIKI_URL" "$WIKI_DIR" 2>/dev/null; then
+            echo "::warning::GitHub Wiki repository not initialized yet. Open the Wiki tab on GitHub and click 'Create the first page' once to enable automatic sync."
+            exit 0
+          fi
+
+          rm -f "$WIKI_DIR"/*.md
+          cp wiki/*.md "$WIKI_DIR"/
+
+          cd "$WIKI_DIR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Wiki already up to date."
+            exit 0
+          fi
+
+          git add -A
+          git commit -m "docs(wiki): sync wiki pages from main (${GITHUB_SHA::7})"
+          git push origin HEAD

@@ -28,7 +28,8 @@ O projeto segue **Clean Architecture leve** (KISS, DRY, YAGNI) e **Explicit Flow
 supabase/
 ├── schema.sql                     # Schema consolidado (Ondas 1–10), RLS, MFA e LGPD
 └── functions/ai-assistant/        # Edge Function proxy para Assistente IA
-docs/                              # Migrações históricas e guia de setup da IA
+docs/                              # Base de conhecimento técnico (OKF: arquitetura, ADRs, runbooks e SQL)
+wiki/                              # Páginas da GitHub Wiki (sincronizadas via sync-wiki.yml)
 e2e/                               # Smoke tests Playwright (Chromium)
 src/
 ├── domain/                        # Regras puras de negócio (0 dependências de React/DOM)
@@ -38,6 +39,17 @@ src/
 ├── hooks/                         # Estado React, side-effects e sincronização híbrida
 └── components/                    # UI acessível em PT-BR (views, layout, cloud e modais)
 ```
+
+---
+
+## 📚 Documentação (OKF & Wiki)
+
+- **Hub Técnico (OKF):** [`docs/README.md`](docs/README.md)
+- **Arquitetura & Modelo de Dados:** [`docs/architecture/overview.md`](docs/architecture/overview.md) · [`docs/architecture/data-model.md`](docs/architecture/data-model.md) · [`docs/architecture/security-privacy.md`](docs/architecture/security-privacy.md)
+- **Decisões Arquiteturais (ADRs):** [`docs/adr/`](docs/adr/0000-template.md)
+- **Runbooks:** [`docs/runbooks/setup-supabase.md`](docs/runbooks/setup-supabase.md) · [`docs/runbooks/deploy-and-ci.md`](docs/runbooks/deploy-and-ci.md) · [`docs/ai-assistant-setup.md`](docs/ai-assistant-setup.md)
+- **Wiki do Produto:** [`wiki/Home.md`](wiki/Home.md) (espelhada na aba Wiki do GitHub)
+- **Governança:** [`CHANGELOG.md`](CHANGELOG.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`HANDOFF.md`](HANDOFF.md)
 
 ---
 
