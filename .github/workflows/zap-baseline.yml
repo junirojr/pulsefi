@@ -1,0 +1,23 @@
+name: OWASP ZAP Baseline Scan
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zap_scan:
+    runs-on: ubuntu-latest
+    name: Passive Security Scan (GitHub Pages)
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: 'https://junirojr.github.io/pulsefi/'
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: 'zap-baseline-report'
