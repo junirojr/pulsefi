@@ -292,7 +292,7 @@ export function Header({
               </>
             )}
             {cloudSession && (
-              <span className="max-w-[84px] sm:max-w-[130px] truncate">
+              <span className="hidden sm:inline max-w-[130px] truncate">
                 {accountButtonLabel}
               </span>
             )}

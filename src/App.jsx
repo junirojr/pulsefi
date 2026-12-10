@@ -38,6 +38,11 @@ import {
 import { findReconciliationMatches } from './domain/reconciliation';
 import { calculateMonthOverMonthComparison } from './domain/monthlyComparison';
 import { buildCompactFinancialContext } from './domain/aiAssistant';
+import {
+  buildNextStepsChecklist,
+  hasAnyFinancialData,
+  shouldShowFirstRunGuide,
+} from './domain/onboarding';
 import { formatCurrency, formatRateBR, formatShortDate } from './domain/formatters';
 import {
   resolveBillToggleToast,
@@ -89,7 +94,9 @@ import { useAppModals } from './hooks/useAppModals';
 import { Header } from './components/Header';
 import { FinancialSummaryCard } from './components/FinancialSummaryCard';
 import { UpcomingBillsCard } from './components/UpcomingBillsCard';
-import { OnboardingGuide } from './components/OnboardingGuide';
+import { FirstRunGuideScreen } from './components/FirstRunGuideScreen';
+import { NextStepsChecklistBar } from './components/NextStepsChecklistBar';
+import { InstallAppBanner } from './components/InstallAppBanner';
 import { GuestModeBanner } from './components/GuestModeBanner';
 import { WelcomeHeroChecklist } from './components/WelcomeHeroChecklist';
 import { ProjectedSurplusCard } from './components/ProjectedSurplusCard';
@@ -168,7 +175,11 @@ export default function App() {
   } = useUsdRate();
 
   const { monthlyBudget, updateBudget, clearBudget } = useMonthlyBudget();
-  const { canInstall: canInstallPwa, promptInstall } = usePwaInstall();
+  const {
+    canInstall: canInstallPwa,
+    isIosInstallable,
+    promptInstall,
+  } = usePwaInstall();
   const { toast, showToast, dismissToast } = useToast();
   const alerts = useAlerts(subscriptions, usdRate);
 
@@ -270,6 +281,11 @@ export default function App() {
     setPlansViewMode('dashboard');
     resetAllModals();
     setHasDismissedWelcome(false);
+    setIsFirstRunGuideDismissed(false);
+    setIsNextStepsDismissed(false);
+    setIsFirstRunWizardActive(false);
+    removeStorageKey(STORAGE_KEYS.FIRST_RUN_GUIDE_DISMISSED);
+    removeStorageKey(STORAGE_KEYS.NEXT_STEPS_CHECKLIST_DISMISSED);
   }, [
     clearAll,
     clearCustomCategories,
@@ -300,6 +316,16 @@ export default function App() {
     return [];
   });
   const [hasDismissedWelcome, setHasDismissedWelcome] = useState(false);
+  const [isFirstRunGuideDismissed, setIsFirstRunGuideDismissed] = useState(() =>
+    Boolean(readStorageJSON(STORAGE_KEYS.FIRST_RUN_GUIDE_DISMISSED, false))
+  );
+  const [isNextStepsDismissed, setIsNextStepsDismissed] = useState(() =>
+    Boolean(readStorageJSON(STORAGE_KEYS.NEXT_STEPS_CHECKLIST_DISMISSED, false))
+  );
+  const [isPwaBannerDismissed, setIsPwaBannerDismissed] = useState(() =>
+    Boolean(readStorageJSON(STORAGE_KEYS.PWA_BANNER_DISMISSED, false))
+  );
+  const [isFirstRunWizardActive, setIsFirstRunWizardActive] = useState(false);
   const [emailRedirectStatus, setEmailRedirectStatus] = useState(() =>
     inspectAuthRedirectStatus()
   );
@@ -1146,21 +1172,77 @@ export default function App() {
   };
 
   const hasVisibleSubscriptions = filteredSubscriptions.length > 0;
-  const hasAnyCashflowRecords =
-    cashflow.expectedIncomes.length > 0 || cashflow.payableBills.length > 0;
-  const hasAnyFinancialItems =
-    subscriptions.length > 0 ||
-    hasAnyCashflowRecords ||
-    ledger.transactions.length > 0 ||
-    debtsState.debts.length > 0 ||
-    debtsState.counterparties.length > 0 ||
-    savingsGoals.goals.length > 0;
+  const hasAnyFinancialItems = hasAnyFinancialData({
+    subscriptionsCount: subscriptions.length,
+    incomesCount: cashflow.expectedIncomes.length,
+    billsCount: cashflow.payableBills.length,
+    transactionsCount: ledger.transactions.length,
+    debtsCount: debtsState.debts.length,
+    counterpartiesCount: debtsState.counterparties.length,
+    goalsCount: savingsGoals.goals.length,
+    investmentsCount: investmentsState.investments.length,
+    creditCardsCount: creditCardsState.cards.length,
+    bankAccountsCount: wave9.bankAccounts.length,
+  });
   const hasActiveAlerts =
     alerts.alertSummary.count > 0 || alerts.alertPrefs.browserEnabled;
   const showWelcomeHero =
     !cloudAuth.session &&
     !hasAnyFinancialItems &&
     !hasDismissedWelcome;
+  const showFirstRunGuide =
+    !showWelcomeHero &&
+    shouldShowFirstRunGuide({
+      isAuthenticated: Boolean(cloudAuth.session),
+      hasAnyData: hasAnyFinancialItems,
+      isGuideDismissed: isFirstRunGuideDismissed,
+      isWizardActive: isFirstRunWizardActive,
+    });
+  const nextStepsChecklist = useMemo(
+    () =>
+      buildNextStepsChecklist({
+        hasIncome: cashflow.expectedIncomes.length > 0,
+        hasCommitment:
+          cashflow.payableBills.length > 0 || subscriptions.length > 0,
+        hasStatementOrTransaction: ledger.transactions.length > 0,
+      }),
+    [
+      cashflow.expectedIncomes.length,
+      cashflow.payableBills.length,
+      subscriptions.length,
+      ledger.transactions.length,
+    ]
+  );
+
+  const handleSkipFirstRunGuide = () => {
+    setIsFirstRunWizardActive(false);
+    setIsFirstRunGuideDismissed(true);
+    writeStorageJSON(STORAGE_KEYS.FIRST_RUN_GUIDE_DISMISSED, true);
+  };
+
+  const handleDismissNextSteps = () => {
+    setIsNextStepsDismissed(true);
+    writeStorageJSON(STORAGE_KEYS.NEXT_STEPS_CHECKLIST_DISMISSED, true);
+  };
+
+  const handleDismissPwaBanner = () => {
+    setIsPwaBannerDismissed(true);
+    writeStorageJSON(STORAGE_KEYS.PWA_BANNER_DISMISSED, true);
+  };
+
+  const handleSelectNextStep = (stepId) => {
+    if (stepId === 'income') {
+      handleOpenAddIncome();
+      return;
+    }
+    if (stepId === 'commitment') {
+      handleOpenAddBill();
+      return;
+    }
+    if (stepId === 'statement') {
+      setIsStatementImportOpen(true);
+    }
+  };
 
   return (
     <div className="bg-neutral-950 text-neutral-200 min-h-screen flex flex-col antialiased selection:bg-neutral-700 selection:text-white">
@@ -1213,7 +1295,23 @@ export default function App() {
           />
         )}
 
-        {!showWelcomeHero && !cloudAuth.session && (
+        {showFirstRunGuide && (
+          <FirstRunGuideScreen
+            userSession={cloudAuth.session}
+            onWizardStart={() => setIsFirstRunWizardActive(true)}
+            onQuickSaveIncome={handleSaveIncome}
+            onQuickSaveBill={handleSaveBill}
+            onQuickSaveSubscription={handleSave}
+            onQuickSaveGoal={handleSaveGoal}
+            onFinishWizard={() => {
+              setIsFirstRunWizardActive(false);
+              setPlansViewMode('dashboard');
+            }}
+            onSkipGuide={handleSkipFirstRunGuide}
+          />
+        )}
+
+        {!showWelcomeHero && !showFirstRunGuide && !cloudAuth.session && (
           <GuestModeBanner
             onOpenAccountModal={() =>
               setCloudModalState({ isOpen: true, tab: 'cloud', authMode: 'signup' })
@@ -1221,11 +1319,23 @@ export default function App() {
           />
         )}
 
-        {!showWelcomeHero && (
+        {!showWelcomeHero &&
+          !showFirstRunGuide &&
+          !isPwaBannerDismissed &&
+          (canInstallPwa || isIosInstallable) && (
+            <InstallAppBanner
+              canInstall={canInstallPwa}
+              isIosInstallable={isIosInstallable}
+              onInstall={handleInstallPwa}
+              onDismiss={handleDismissPwaBanner}
+            />
+          )}
+
+        {!showWelcomeHero && !showFirstRunGuide && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           <aside
             aria-label="Resumo financeiro e distribuição"
-            className="lg:col-span-4 space-y-5 sm:space-y-6"
+            className="order-2 lg:order-1 lg:col-span-4 space-y-5 sm:space-y-6"
           >
             <FinancialSummaryCard
               metrics={metrics}
@@ -1279,22 +1389,17 @@ export default function App() {
           <section
             ref={subsSectionRef}
             aria-labelledby="subscriptions-list-heading"
-            className="lg:col-span-8 space-y-4"
+            className="order-1 lg:order-2 lg:col-span-8 space-y-4"
           >
             <h2 id="subscriptions-list-heading" className="sr-only">
               Projeção anual e gerenciamento de assinaturas
             </h2>
 
-            {subscriptions.length === 0 && (
-              <OnboardingGuide
-                isAuthenticated={Boolean(cloudAuth.session)}
-                monthlyBudget={monthlyBudget}
-                onOpenAddModal={handleOpenAddModal}
-                onQuickAddService={handleOpenQuickAddService}
-                onOpenAccountModal={() =>
-                  setCloudModalState({ isOpen: true, tab: 'cloud' })
-                }
-                onUpdateBudget={handleUpdateBudget}
+            {!isNextStepsDismissed && !nextStepsChecklist.isAllDone && (
+              <NextStepsChecklistBar
+                checklist={nextStepsChecklist}
+                onSelectStep={handleSelectNextStep}
+                onDismiss={handleDismissNextSteps}
               />
             )}
 
@@ -1617,12 +1722,14 @@ export default function App() {
         )}
       </main>
 
-      <MobileBottomNav
-        activeTab={activeMobileTab}
-        showAddFab={plansViewMode === 'list' && activeMobileTab === 'plans'}
-        onNavigate={handleMobileNav}
-        onOpenAddModal={handleOpenAddModal}
-      />
+      {!showWelcomeHero && !showFirstRunGuide && (
+        <MobileBottomNav
+          activeTab={activeMobileTab}
+          showAddFab={plansViewMode === 'list' && activeMobileTab === 'plans'}
+          onNavigate={handleMobileNav}
+          onOpenAddModal={handleOpenAddModal}
+        />
+      )}
 
       <AppModalsHost
         modals={modals}
@@ -1657,7 +1764,7 @@ export default function App() {
         onShowToast={showToast}
       />
 
-      {!showWelcomeHero && (
+      {!showWelcomeHero && !showFirstRunGuide && (
         <button
           type="button"
           onClick={() =>

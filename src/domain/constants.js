@@ -38,6 +38,9 @@ export const STORAGE_KEYS = {
   LAST_NOTIFIED: 'pulsefi_last_notified_v1',
   AI_CONSENT: 'pulsefi_ai_consent_v1',
   AI_CATEGORY_CACHE: 'pulsefi_ai_category_cache_v1',
+  FIRST_RUN_GUIDE_DISMISSED: 'pulsefi_first_run_guide_dismissed_v1',
+  NEXT_STEPS_CHECKLIST_DISMISSED: 'pulsefi_next_steps_dismissed_v1',
+  PWA_BANNER_DISMISSED: 'pulsefi_pwa_banner_dismissed_v1',
 };
 
 export const AI_DEFAULT_MONTHLY_LIMIT = 30;

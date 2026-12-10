@@ -1,4 +1,3 @@
-import React from 'react';
 import { Check, Undo2 } from 'lucide-react';
 
 /**
@@ -17,7 +16,7 @@ export function Toast({ toast, onDismiss }) {
 
   return (
     <div
-      className={`fixed bottom-20 lg:bottom-5 right-5 z-50 transition-all duration-300 transform ${visibilityClass}`}
+      className={`fixed top-16 inset-x-4 sm:inset-x-auto sm:right-5 sm:max-w-sm z-50 transition-all duration-300 transform ${visibilityClass}`}
       role="status"
       aria-live="polite"
     >
@@ -41,5 +40,5 @@ export function Toast({ toast, onDismiss }) {
 
 function resolveToastVisibilityClass(isVisible) {
   if (isVisible) return 'opacity-100 translate-y-0 pointer-events-auto';
-  return 'opacity-0 translate-y-3 pointer-events-none';
+  return 'opacity-0 -translate-y-2 pointer-events-none';
 }

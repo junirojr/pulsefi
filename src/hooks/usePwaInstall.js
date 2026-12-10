@@ -1,11 +1,20 @@
 import { useState, useEffect, useCallback } from 'react';
 
+function detectIosDevice() {
+  if (typeof navigator === 'undefined') return false;
+  const userAgent = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/.test(userAgent)) return true;
+  return userAgent.includes('Mac') && navigator.maxTouchPoints > 1;
+}
+
 /**
- * Captures `beforeinstallprompt` to offer native PWA installation when available.
+ * Captures `beforeinstallprompt` to offer native PWA installation on Android/desktop
+ * and exposes `isIosInstallable` for Safari iOS Add-to-Home-Screen guidance.
  */
 export function usePwaInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [isIos] = useState(detectIosDevice);
 
   useEffect(() => {
     const isRunningStandalone =
@@ -46,6 +55,7 @@ export function usePwaInstall() {
 
   return {
     canInstall: Boolean(deferredPrompt) && !isInstalled,
+    isIosInstallable: isIos && !isInstalled && !deferredPrompt,
     isInstalled,
     promptInstall,
   };
